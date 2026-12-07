@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-07",
+  "topic": "Detroit Clutch",
+  "title": "Pro women's hockey just doubled in size",
+  "geo": "US",
+  "traffic": "500+",
+  "theme": "editorial",
+  "accent": "#e10600",
+  "ratio": "45",
+  "slides": [
+    {"type":"cover","kicker":"🏒 WOMEN'S HOCKEY","title":"Pro women's hockey just *doubled* in size","body":"4 new teams, a hockey legend and one big trade. The 60-second story →","emoji":"🏒",
+     "image":{"url":"https://live.staticflickr.com/44/146691217_d46da69345_b.jpg","title":"Rink of Fire","creator":"C.P.Storm","lic":"CC BY 2.0","foreign_landing_url":"https://www.flickr.com/photos/cpstorm/146691217"}},
+    {"type":"point","kicker":"THE LEAGUE","title":"The *PWHL* started in 2024 with 6 teams","body":"Boston, Minnesota, Montréal, New York, Ottawa and Toronto. Seattle and Vancouver joined in 2025.","emoji":"🏒"},
+    {"type":"stat","kicker":"THIS SEASON","stat":"12","title":"teams in 2026-27","body":"New: Detroit Clutch, Vegas Vanguards, Hamilton Havoc and San Jose Sea Lions. 7 teams in the U.S., 5 in Canada.","emoji":"📈"},
+    {"type":"point","kicker":"THE HEADLINER","title":"*Hilary Knight* captains the Detroit Clutch","body":"The five-time U.S. Olympian, now 37, is a team's first-ever captain for the third time, after Boston and Seattle.","emoji":"⭐"},
+    {"type":"point","kicker":"THE TRADE","title":"Detroit gave up the *No. 3 pick* to get her","body":"Vegas used that pick on Penn State star Tessa Janecke. The two teams met on Dec. 6, the only game between two new teams on opening weekend.","emoji":"🔁"},
+    {"type":"point","kicker":"THE BOSS","title":"GM *Manon Rhéaume* made NHL history","body":"In the early 1990s she became the first woman to play in an NHL exhibition game, in goal for the Tampa Bay Lightning.","emoji":"🥅"},
+    {"type":"point","kicker":"WHY \"CLUTCH\"?","title":"A nod to *Motor City* and big moments","body":"The name mixes Detroit's car history with the sports word for delivering under pressure. Home opener: Dec. 12 vs. New York.","emoji":"🚗"},
+    {"type":"quote","kicker":"YOUR TAKE","title":"Would you go to a *PWHL* game?","body":"Tell us which team you'd cheer for 👇","emoji":"💬"},
+    {"type":"cta","kicker":"DON'T MISS THE NEXT ONE","title":"*Save* this & send it to a hockey fan","body":"New trend, explained every day.","emoji":"🔖"}
+  ],
+  "caption": "Pro women's hockey just doubled in size 🏒 From 6 teams in 2024 to 12 this season.\n\n🆕 4 new clubs: Detroit Clutch, Vegas Vanguards, Hamilton Havoc, San Jose Sea Lions\n⭐ Hilary Knight captains Detroit, her 3rd time as a team's first-ever captain\n🔁 Detroit traded the No. 3 pick to land her\n🥅 GM Manon Rhéaume was the first woman to play in an NHL exhibition game\n🏟️ Detroit's home opener: Dec. 12 vs. the New York Sirens\n\nWhich team would you cheer for? Tell us below 👇\n🔖 Save this for later & share it with a hockey fan.\n\nSources: PWHL, Axios, The Hockey News, Front Office Sports, Michigan Public",
+  "hashtags": ["#PWHL","#womenshockey","#hilaryknight","#hockey","#explained"],
+  "altText": "9-slide explainer on the PWHL growing to 12 teams, Detroit Clutch captain Hilary Knight and GM Manon Rhéaume."
+}
