@@ -32,6 +32,7 @@ def font(size, bold=True):
 def clean(t):
     t = html.unescape(t or '')
     t = re.sub(r'\[[^\]]*\]|\([^)]*\)|【[^】]*】', '', t)
+    t = re.split(r'\s[|>]\s|\s-\s', t)[0]
     t = re.sub(r'["“”‘’\']', '', t); t = re.sub(r'\s+', ' ', t).strip(' …·-')
     return t
 
@@ -45,7 +46,7 @@ def fetch_trends():
         tr = (it.findtext('ht:approx_traffic', namespaces=NS) or '0').strip()
         news = [dict(title=clean(n.findtext('ht:news_item_title', namespaces=NS)), source=(n.findtext('ht:news_item_source', namespaces=NS) or '').strip(),
                      url=(n.findtext('ht:news_item_url', namespaces=NS) or '').strip()) for n in it.findall('ht:news_item', NS)]
-        news = [n for n in news if n['title'] and n['source']]
+        news = [n for n in news if len(n['title']) >= 12 and n['source']]
         tv = int(re.sub(r'\D', '', tr) or 0)
         blob = kw + ' ' + ' '.join(n['title'] for n in news)
         if not news or SKIP.search(blob): continue
@@ -101,99 +102,269 @@ def otext(d, xy, s, f, fill, anchor='la', ow=0, oc=(0, 0, 0)):
     d.text(xy, s, font=f, fill=fill, anchor=anchor, stroke_width=ow, stroke_fill=oc)
 
 
-def make_bg(seed):
-    rg = random.Random(seed); hue = rg.choice([(10, 20, 48), (30, 10, 40), (8, 30, 40)])
-    im = Image.new('RGB', (W, H)); d = ImageDraw.Draw(im)
-    for y in range(H):
-        k = y / H; d.line([(0, y), (W, y)], fill=tuple(int(c * (1.3 - .7 * k) + 6) for c in hue))
-    for x in range(0, W, 60): d.line([(x, 0), (x, H)], fill=(255, 255, 255, 0) and (40, 50, 80), width=1)
-    for y in range(0, H, 60): d.line([(0, y), (W, y)], fill=(40, 50, 80), width=1)
-    sk = Image.new('L', (W, H), 0); ds = ImageDraw.Draw(sk); x = 0
-    while x < W:   # 도시 실루엣 (가상)
-        bw = rg.randint(50, 140); bh = rg.randint(180, 520); ds.rectangle([x, H - 300 - bh, x + bw, H], fill=255)
-        for wy in range(H - 290 - bh, H - 310, 34):
-            for wx in range(x + 10, x + bw - 12, 26):
-                if rg.random() < .35: ds.rectangle([wx, wy, wx + 10, wy + 14], fill=120)
-        x += bw + rg.randint(4, 20)
-    city = Image.new('RGB', (W, H), (14, 16, 26)); im.paste(city, (0, 0), sk.point(lambda v: 255 if v == 255 else 0))
-    win = Image.new('RGB', (W, H), (255, 200, 110)); im.paste(win, (0, 0), sk.point(lambda v: 170 if v == 120 else 0))
-    glow = Image.new('RGB', (W, H), (0, 0, 0)); dg = ImageDraw.Draw(glow); dg.ellipse([W / 2 - 500, 500, W / 2 + 500, 1300], fill=(70, 30, 30))
-    im = Image.blend(im, Image.composite(glow, im, Image.new('L', (W, H), 0)), 0)
-    return Image.composite(im, im.filter(ImageFilter.GaussianBlur(3)), Image.new('L', (W, H), 255)).convert('RGBA')
+FONTS = {}
+
+
+def F(size, bold=True):
+    k = (size, bold)
+    if k not in FONTS: FONTS[k] = font(size, bold)
+    return FONTS[k]
+
+
+PALS = [((120, 10, 30), (20, 4, 30)), ((10, 40, 120), (4, 8, 30)), ((90, 20, 120), (10, 4, 30)), ((0, 90, 90), (2, 14, 24)),
+        ((150, 70, 0), (24, 8, 4)), ((20, 20, 30), (0, 0, 0))]
+GRAD = {}
+
+
+def grad(i):
+    if i not in GRAD:
+        a, b = PALS[i % len(PALS)]; y = np.linspace(0, 1, H)[:, None, None]
+        x = np.linspace(-1, 1, W)[None, :, None]; r = np.clip(np.sqrt(x ** 2 + ((y - .4) * 1.6) ** 2), 0, 1)
+        g = np.array(a)[None, None] * (1 - r) + np.array(b)[None, None] * r
+        GRAD[i] = Image.fromarray(g.astype(np.uint8), 'RGB')
+    return GRAD[i].copy()
+
+
+def ease(x): x = max(0, min(1, x)); return 1 - (1 - x) ** 3
+
+
+def pop(p, d=.35): # 0→1 with overshoot
+    if p <= 0: return 0
+    if p >= d: return 1
+    x = p / d; return 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2 if x > .2 else x * 5 * .9
+
+
+def ctext(d, cx, cy, s, f, fill, ow=8, scale=1.0, img=None):
+    if abs(scale - 1) < .02 or img is None: otext(d, (cx, cy), s, f, fill, 'mm', ow); return
+    fs = max(8, int(f.size * scale)); otext(d, (cx, cy), s, F(fs), fill, 'mm', max(1, int(ow * scale)))
+
+
+def deco(d, t, kind, seed):
+    rg = random.Random(seed)
+    if kind == 'rays':
+        for k in range(18):
+            a = k / 18 * 2 * math.pi + t * .4; a2 = a + .09
+            d.polygon([(W / 2, 760), (W / 2 + math.cos(a) * 1600, 760 + math.sin(a) * 1600), (W / 2 + math.cos(a2) * 1600, 760 + math.sin(a2) * 1600)], fill=(255, 255, 255, 14))
+    elif kind == 'stripes':
+        off = (t * 120) % 160
+        for k in range(-4, 20): x = k * 160 + off; d.polygon([(x, 0), (x + 60, 0), (x + 60 - 700, H), (x - 700, H)], fill=(255, 255, 255, 10))
+    elif kind == 'particles':
+        for k in range(46):
+            x = (rg.uniform(0, W) + t * rg.uniform(-30, 30)) % W; y = (rg.uniform(0, H) - t * rg.uniform(40, 160)) % H; r = rg.uniform(2, 7)
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, rg.randint(30, 110)))
+    elif kind == 'grid':
+        off = (t * 60) % 80
+        for x in range(0, W + 80, 80): d.line([(x - off, 0), (x - off, H)], fill=(255, 255, 255, 18))
+        for y in range(0, H + 80, 80): d.line([(0, y + off), (W, y + off)], fill=(255, 255, 255, 18))
+
+
+WMC = {}
+
+
+def keywords(it):
+    stop = set('있다 했다 것으로 이유 공개 결국 위해 대한 이번 오늘 지난 관련 지금 정말 진짜 모두 이후 통해 함께 하는 했던 되는 보도'.split())
+    cnt = {}
+    for n in it['news']:
+        for w in re.split(r'[\s,.…·!?"\'“”‘’/~:;]+', n['title']):
+            w = re.sub(r'(은|는|이|가|을|를|의|에|에서|와|과|도|로|으로|까지|만|께|에게|이다|했다|한다)$', '', w)
+            if 2 <= len(w) <= 8 and w not in stop and w != it['kw'] and it['kw'] not in w and not re.fullmatch(r'[\d.,%]+', w) and not re.search(r'(니|다|고|서|며|던|까|요|죠|게|면|지|는데|어|아)$', w): cnt[w] = cnt.get(w, 0) + 1
+    return [w for w, _ in sorted(cnt.items(), key=lambda x: (-x[1], -len(x[0])))][:5]
+
+
+def draw_scene(sc, p, it, rank):
+    """한 장면의 한 프레임 (p = 장면 안 경과 초)"""
+    k = sc['kind']; img = grad(sc['pal']); d = ImageDraw.Draw(img, 'RGBA'); deco(d, p + sc['s'], sc['deco'], sc['pal'])
+    key = it['kw']
+    if WMC.get('k') != key:
+        m = Image.new('L', (W + 1800, H), 0); dm = ImageDraw.Draw(m); wm = (key + '   ') * 12
+        for r in range(9): dm.text((-(r % 2) * 450 - r * 60, 140 + r * 230), wm, font=F(150), fill=16, anchor='lm')
+        WMC.update(k=key, m=m)
+    off = int((p * 90) % 900); img.paste((255, 255, 255), (0, 0), WMC['m'].crop((900 - off, 0, 900 - off + W, H)))
+    for r in range(3):   # 빛 번짐
+        cx_ = (W * (.2 + .3 * r) + p * 40 * (1 if r % 2 else -1)) % W; cy_ = 500 + r * 420 + math.sin(p + r) * 60
+        for rr, al in ((260, 10), (160, 16), (80, 24)): d.ellipse([cx_ - rr, cy_ - rr, cx_ + rr, cy_ + rr], fill=(255, 200, 150, al))
+    if k == 'hook':
+        bw_ = int(14 + 10 * (.5 + .5 * math.sin(p * 12))); d.rectangle([0, 0, W, H], outline=(230, 30, 45, 255), width=bw_)
+        tp = Image.new('RGBA', (W * 2, 110), (255, 210, 0, 235)); dt = ImageDraw.Draw(tp); oo = (p * 300) % 700
+        for q in range(-1, 6): otext(dt, (q * 700 - oo, 55), 'BREAKING · 검색 급상승 ·', F(56), (20, 20, 20), 'lm')
+        tp = tp.rotate(-8, expand=True); img.paste(tp, (-W // 2, 1180), tp)
+        if p < .25: d.rectangle([0, 0, W, H], fill=(255, 255, 255, int(255 * (1 - p / .25))))
+        s1 = pop(p, .4); ctext(d, W / 2, 620, '지금 검색 급상승', F(int(96 * max(.05, s1))), (255, 220, 90), 8)
+        s2 = pop(p - .35, .45); sh = (math.sin(p * 60) * 10 * max(0, 1 - (p - .35) / .5)) if p > .35 else 0
+        lines = wrap(d, it['kw'], F(190), W - 100)[:2]
+        for li, ln in enumerate(lines):
+            if s2 > 0: ctext(d, W / 2 + sh, 870 + li * 210, ln, F(max(10, int(190 * s2))), (255, 255, 255), 14)
+        rk = pop(p - .15, .35)
+        if rk > 0:
+            d.ellipse([W / 2 - 120 * rk, 300 - 120 * rk, W / 2 + 120 * rk, 300 + 120 * rk], fill=(230, 30, 45, 255)); ctext(d, W / 2, 300, f'{rank}위', F(max(10, int(96 * rk))), (255, 255, 255), 0)
+    elif k == 'count':
+        v = it['tv'] * ease(p / 1.6); s = f'{int(v):,}+'
+        otext(d, (W / 2, 420), '검색량', F(70), (255, 220, 120), 'mm', 6); ctext(d, W / 2, 600, s, F(170), (255, 255, 255), 12)
+        pts = []; n_ = 40; prog = ease(p / 2.0)
+        for i in range(int(n_ * prog) + 1):
+            x = 90 + (W - 180) * i / n_; y = 1180 - (i / n_) ** 2.2 * 360 + math.sin(i * 1.7) * 18; pts.append((x, y))
+        if len(pts) > 1:
+            d.line(pts, fill=(255, 80, 80, 90), width=28); d.line(pts, fill=(255, 120, 110, 255), width=10)
+            x, y = pts[-1]; d.ellipse([x - 22, y - 22, x + 22, y + 22], fill=(255, 255, 255, 255))
+        for i in range(6):
+            yy = 1300 - ((p * 260 + i * 120) % 700); xx = 150 + i * 160
+            d.polygon([(xx, yy - 30), (xx - 26, yy + 6), (xx + 26, yy + 6)], fill=(255, 90, 90, 200)); d.rectangle([xx - 9, yy + 6, xx + 9, yy + 40], fill=(255, 90, 90, 200))
+        otext(d, (W / 2, 1300), '↑ 급상승', F(60), (255, 140, 120), 'mm', 6)
+    elif k == 'news':
+        n = it['news'][sc['ni']]
+        otext(d, (80, 330), f'NEWS {sc["ni"] + 1}/{min(3, len(it["news"]))}', F(44), (255, 255, 255, 180), 'lm', 4)
+        sb = ease(p / .35); bw = d.textlength(n['source'], font=F(64)) + 70
+        d.rounded_rectangle([80 - (1 - sb) * 500, 380, 80 - (1 - sb) * 500 + bw, 480], 22, fill=(230, 30, 45, 255)); otext(d, (115 - (1 - sb) * 500, 430), n['source'], F(64), (255, 255, 255), 'lm')
+        otext(d, (70, 640), '“', F(240), (255, 255, 255, 70), 'ls')
+        words = n['title'].split(' '); lines, cur = [], []
+        for w_ in words:
+            if d.textlength(' '.join(cur + [w_]), font=F(82)) > W - 180 and cur: lines.append(cur); cur = [w_]
+            else: cur.append(w_)
+        if cur: lines.append(cur)
+        dur_w = max(.6, sc['e'] - sc['s'] - 1.2); per = dur_w / max(1, len(words)); wi = 0
+        for li, ln in enumerate(lines[:5]):
+            x = 90
+            for w_ in ln:
+                q = pop(p - .3 - wi * per, .25); wi += 1
+                if q > 0:
+                    fs = max(10, int(82 * q)); otext(d, (x, 720 + li * 112), w_, F(fs), (255, 255, 255) if li % 2 == 0 else (255, 225, 120), 'lm', 6)
+                x += d.textlength(w_ + ' ', font=F(82))
+    elif k == 'words':
+        ws = sc['words']; otext(d, (W / 2, 380), '핵심 키워드', F(76), (255, 220, 120), 'mm', 6)
+        cols = [(255, 90, 90), (90, 200, 255), (255, 210, 80), (150, 255, 150), (230, 140, 255)]
+        posl = [(300, 650), (760, 800), (360, 980), (740, 1150), (420, 1300)]
+        for i, w_ in enumerate(ws):
+            q = pop(p - .2 - i * .45, .35)
+            if q <= 0: continue
+            x, y = posl[i]; y += math.sin(p * 2 + i) * 14; fs = max(10, int((96 - i * 8) * q)); tw = d.textlength(w_, font=F(fs))
+            d.rounded_rectangle([x - tw / 2 - 40, y - fs * .75, x + tw / 2 + 40, y + fs * .75], int(fs * .7), fill=cols[i % 5] + (230,))
+            otext(d, (x, y), w_, F(fs), (20, 20, 30), 'mm')
+    elif k == 'rank':
+        otext(d, (W / 2, 360), '함께 뜨는 검색어', F(76), (255, 220, 120), 'mm', 6)
+        for i, (kw2, tr2, rk2) in enumerate(sc['others']):
+            q = ease((p - .2 - i * .3) / .35); y = 520 + i * 200; x0 = 70 + (1 - q) * W
+            d.rounded_rectangle([x0, y, x0 + W - 140, y + 160], 30, fill=(255, 255, 255, 30), outline=(255, 255, 255, 80), width=3)
+            d.ellipse([x0 + 30, y + 30, x0 + 130, y + 130], fill=(230, 30, 45, 255)); otext(d, (x0 + 80, y + 80), str(rk2), F(56), (255, 255, 255), 'mm')
+            otext(d, (x0 + 170, y + 80), kw2[:12], F(64), (255, 255, 255), 'lm', 5); otext(d, (x0 + W - 180, y + 80), tr2, F(46), (255, 220, 120), 'rm', 4)
+    elif k == 'cta':
+        b = 1 + .08 * math.sin(p * 6); cx, cy = W / 2, 620
+        d.ellipse([cx - 170 * b, cy - 170 * b, cx + 170 * b, cy + 170 * b], fill=(230, 30, 45, 255))
+        d.pieslice([cx - 80, cy - 100, cx + 80, cy + 70], 180, 360, fill=(255, 255, 255)); d.rectangle([cx - 80, cy - 15, cx + 80, cy + 50], fill=(255, 255, 255))
+        d.rectangle([cx - 105, cy + 40, cx + 105, cy + 62], fill=(255, 255, 255)); d.ellipse([cx - 24, cy + 58, cx + 24, cy + 98], fill=(255, 255, 255))
+        ctext(d, W / 2, 920, '매일 아침 7시', F(92), (255, 255, 255), 8); ctext(d, W / 2, 1040, '핫한 검색어 배달', F(92), (255, 220, 90), 8)
+        bp = pop(p - .5, .35)
+        if bp > 0:
+            d.rounded_rectangle([W / 2 - 260 * bp, 1150, W / 2 + 260 * bp, 1270], 60, fill=(255, 255, 255, 255)); otext(d, (W / 2, 1210), '팔로우', F(max(10, int(68 * bp))), (230, 30, 45), 'mm')
+        srcs = ' · '.join(dict.fromkeys(n['source'] for n in it['news']))
+        otext(d, (W / 2, 1340), f'출처: {srcs}', F(36, False), (220, 220, 230), 'mm')
+    z = 1 + .05 * min(1, p / max(1, sc['e'] - sc['s']))
+    if z > 1.003:
+        img = img.resize((int(W * z), int(H * z)), Image.BILINEAR).crop((int(W * (z - 1) / 2), int(H * (z - 1) / 2), int(W * (z - 1) / 2) + W, int(H * (z - 1) / 2) + H))
+    return img
+
+
+def transition(a, b, x, kind):
+    """a=나가는 장면, b=들어오는 장면, x=0→1"""
+    x = ease(x)
+    if kind == 'slide':
+        o = int(W * x); out = Image.new('RGB', (W, H)); out.paste(a, (-o, 0)); out.paste(b, (W - o, 0)); return out
+    if kind == 'up':
+        o = int(H * x); out = Image.new('RGB', (W, H)); out.paste(a, (0, -o)); out.paste(b, (0, H - o)); return out
+    if kind == 'zoom':
+        z = 1 + x * .6; az = a.resize((int(W * z), int(H * z))).crop((int(W * (z - 1) / 2), int(H * (z - 1) / 2), int(W * (z - 1) / 2) + W, int(H * (z - 1) / 2) + H))
+        return Image.blend(az, b, x)
+    if kind == 'wipe':
+        m = Image.new('L', (W, H), 0); ImageDraw.Draw(m).ellipse([W / 2 - 1300 * x, H / 2 - 1300 * x, W / 2 + 1300 * x, H / 2 + 1300 * x], fill=255); return Image.composite(b, a, m)
+    if kind == 'glitch':
+        src = a if x < .5 else b; arr = np.array(src); rg = np.random.default_rng(int(x * 1000))
+        for _ in range(14):
+            y0 = rg.integers(0, H - 60); h_ = rg.integers(10, 80); arr[y0:y0 + h_] = np.roll(arr[y0:y0 + h_], rg.integers(-120, 120), axis=1)
+        arr[:, :, 0] = np.roll(arr[:, :, 0], 14, axis=1); arr[:, :, 2] = np.roll(arr[:, :, 2], -14, axis=1); return Image.fromarray(arr)
+    if kind == 'flash':
+        base = a if x < .5 else b; f = 1 - abs(x - .5) * 2; return Image.blend(base, Image.new('RGB', (W, H), (255, 255, 255)), f * .9)
+    return b
+
+
+def sfx_whoosh(n=17000, seed=0):
+    rg = np.random.default_rng(seed); x = rg.standard_normal(n); t = np.linspace(0, 1, n)
+    from numpy.fft import rfft, irfft
+    X = rfft(x); f = np.linspace(0, 1, len(X)); X *= np.exp(-((f - .08) / .1) ** 2); y = irfft(X, n); y /= np.abs(y).max() + 1e-9
+    return y * np.sin(np.pi * t) ** 2 * .35
+
+
+def sfx_boom(n=40000):
+    t = np.arange(n) / 44100; f = 120 * np.exp(-t * 6) + 40
+    return np.sin(2 * np.pi * np.cumsum(f) / 44100) * np.exp(-t * 4) * .7
+
+
+def sfx_pop(n=4000):
+    t = np.arange(n) / 44100; f = 900 * np.exp(-t * 40) + 300
+    return np.sin(2 * np.pi * np.cumsum(f) / 44100) * np.exp(-t * 60) * .25
 
 
 def render_clip(rank, it, path_mp4, poster):
     tmp = path_mp4.with_suffix('.tmp'); tmp.mkdir(exist_ok=True)
-    n1 = it['news'][0]; segs = [f'지금 검색 급상승 {rank}위, {it["kw"]}.', f'검색량 {it["traffic"]}을 넘었어요.']
-    for n in it['news'][:2]: segs.append(f'{n["source"]} 보도, {n["title"]}.')
-    segs += ['자세한 내용은 각 언론사 기사에서 확인하세요.', '매일 아침 핫한 검색어, 팔로우하고 받아 보세요.']
-    voice, subs, t = [], [], 0.6
-    for i, sgt in enumerate(segs):
-        a = tts(sgt, tmp / f's{i}.mp3'); voice.append((t, a)); subs.append((t, t + len(a) / 44100, sgt)); t += len(a) / 44100 + .35
-    dur = t + 1.2; n = int(dur * 44100)
-    mix = bgm(n, rank)
-    for t0, a in voice: i0 = int(t0 * 44100); mix[i0:i0 + len(a)] += a[:n - i0] * .9
-    for t0 in [0.05] + [s for s, _, _ in subs[2:4]]:   # 뉴스 '띵' 효과음
-        i0 = int(t0 * 44100); L_ = min(20000, n - i0); tt = np.arange(L_) / 44100
-        mix[i0:i0 + L_] += (np.sin(2 * np.pi * 1046 * tt) + .5 * np.sin(2 * np.pi * 1568 * tt)) * np.exp(-tt * 6) * .12
+    news = it['news'][:3]; ws = keywords(it)
+    oth = [(x['kw'], x['traffic'], j + 1) for j, x in enumerate(TRENDS) if x['kw'] != it['kw']][:4]
+    plan = [('hook', f'지금 검색 급상승 {rank}위! {it["kw"]}.', {}), ('count', f'검색량이 {it["traffic"]} 넘게 치솟았어요.', {})]
+    for i, n in enumerate(news): plan.append(('news', (f'{n["source"]} 보도예요. ' if i == 0 else f'{n["source"]}는요, ') + f'{n["title"]}.', {'ni': i}))
+    if len(ws) >= 3: plan.append(('words', '핵심 키워드는 ' + ', '.join(ws[:3]) + '.', {'words': ws}))
+    if len(oth) >= 3: plan.append(('rank', '지금 함께 뜨는 검색어는 ' + ', '.join(o[0] for o in oth[:3]) + '.', {'others': oth}))
+    plan.append(('cta', '매일 아침 핫한 검색어, 팔로우하고 받아 보세요. 자세한 내용은 원문 기사에서!', {}))
+    decos = ['rays', 'grid', 'stripes', 'particles', 'stripes', 'particles', 'grid', 'rays']
+    trans = ['glitch', 'slide', 'zoom', 'wipe', 'up', 'flash', 'slide', 'glitch']
+    scenes, voice, t = [], [], 0.25
+    for i, (kind, txt, extra) in enumerate(plan):
+        a = tts(txt, tmp / f's{i}.mp3'); d_ = len(a) / 44100
+        pad = {'hook': .5, 'count': .9, 'news': .6, 'words': 1.0, 'rank': .9, 'cta': 1.4}[kind]
+        sc = dict(kind=kind, s=t - (.25 if i == 0 else 0), e=t + d_ + pad, txt=txt, pal=(rank + i * 3) % len(PALS) if kind != 'hook' else 5, deco=decos[i % len(decos)], tr=trans[i % len(trans)], **extra)
+        scenes.append(sc); voice.append((t + (.25 if i == 0 else .1), a)); t = sc['e']
+    dur = t; n = int(dur * 44100)
+    mix = bgm(n, rank) * 1.2
+    for t0, a in voice: i0 = int(t0 * 44100); mix[i0:i0 + len(a)] += a[:max(0, n - i0)] * .95
+    def addfx(t0, a):
+        i0 = int(t0 * 44100); L_ = min(len(a), n - i0)
+        if L_ > 0: mix[i0:i0 + L_] += a[:L_]
+    addfx(0, sfx_boom()); addfx(.6, sfx_boom() * .6)
+    for i, sc in enumerate(scenes[1:], 1): addfx(sc['s'] - .3, sfx_whoosh(seed=i))
+    for sc in scenes:
+        if sc['kind'] == 'words':
+            for i in range(len(sc['words'])): addfx(sc['s'] + .2 + i * .45, sfx_pop())
+        if sc['kind'] == 'rank':
+            for i in range(len(sc['others'])): addfx(sc['s'] + .25 + i * .3, sfx_pop() * .7)
+        if sc['kind'] == 'count':
+            for i in range(16): addfx(sc['s'] + i * .1, sfx_pop(1500) * .4)
     mix = mix / max(1e-6, np.abs(mix).max()) * .89
     (tmp / 'a.raw').write_bytes((mix * 32767).astype(np.int16).tobytes())
-
-    bg = make_bg(rank * 7 + len(it['kw']))
-    F_kw = font(118); F_rank = font(220); F_mid = font(46); F_small = font(32, False); F_sub = font(52); F_tag = font(36); F_card = font(44)
-    titles = [(s, e) for s, e, _ in subs[2:2 + len(it['news'][:2])]]
-    others = ' · '.join(['오늘의 검색어'] + [x for x in OTHERS if x != it['kw']][:8])
     p = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                           '-f', 's16le', '-ar', '44100', '-ac', '1', '-i', str(tmp / 'a.raw'),
                           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-shortest', '-movflags', '+faststart', str(path_mp4)], stdin=subprocess.PIPE)
-    total = int(dur * FPS)
-    for fi in range(total):
-        tt = fi / FPS; z = 1.0 + .04 * tt / dur
-        fr = bg.resize((int(W * z), int(H * z))).crop((int(W * (z - 1) / 2), int(H * (z - 1) / 2), int(W * (z - 1) / 2) + W, int(H * (z - 1) / 2) + H))
+    TD = .35
+    for fi in range(int(dur * FPS)):
+        tt = fi / FPS; si = max(i for i, sc in enumerate(scenes) if sc['s'] <= tt or i == 0); sc = scenes[si]
+        fr = draw_scene(sc, tt - sc['s'], it, rank)
+        if si + 1 < len(scenes) and tt > sc['e'] - TD:
+            nx = scenes[si + 1]; fr = transition(fr, draw_scene(nx, 0, it, rank), (tt - (sc['e'] - TD)) / TD, nx['tr'])
+        if fi < 8 and fi % 2 == 0: fr = transition(fr, fr, .3, 'glitch')
         d = ImageDraw.Draw(fr, 'RGBA')
-        # 상단: TREND 배지 + AI 현장 리포트 + 시계
+        d.rectangle([0, 0, W, 10], fill=(255, 255, 255, 50)); d.rectangle([0, 0, W * tt / dur, 10], fill=(255, 60, 70, 255))   # 진행 막대
         a = .55 + .45 * math.sin(tt * 5)
-        d.rounded_rectangle([50, 70, 300, 140], 16, fill=(220, 30, 40, 255)); d.ellipse([72, 92, 98, 118], fill=(255, 255, 255, int(255 * a))); otext(d, (112, 105), 'TREND', font(44), (255, 255, 255), 'lm')
-        otext(d, (320, 105), 'AI 현장 리포트', F_mid, (255, 255, 255), 'lm', 3)
-        clock = (NOW + timedelta(seconds=tt)).strftime('%H:%M:%S'); otext(d, (W - 50, 105), clock, F_mid, (255, 220, 120), 'rm', 3)
-        d.ellipse([52, 162, 76, 186], fill=(255, 70, 80)); d.ellipse([59, 169, 69, 179], fill=(20, 20, 30)); otext(d, (88, 175), f'대한민국 · {NOW.month}월 {NOW.day}일 실시간 검색', F_small, (200, 210, 230), 'lm')
-        # 순위 + 키워드 (튀어나오기)
-        k = min(1, tt / .5); sc = 1 + .25 * math.exp(-tt * 6) * math.cos(tt * 18)
-        otext(d, (70, 420), f'#{rank}', F_rank, (255, 70, 80, int(255 * k)), 'ls', 6)
-        lines = wrap(d, it['kw'], F_kw, W - 140)[:2]
-        for li, ln in enumerate(lines):
-            fk = font(int(118 * min(1.2, sc))) if tt < .8 else F_kw
-            otext(d, (70, 570 + li * 135), ln, fk, (255, 255, 255, int(255 * k)), 'ls', 8)
-        # 검색량 게이지
-        gy = 570 + len(lines) * 135 + 10; bar = min(1, tt / 2.0) * min(1, .25 + math.log10(max(10, it['tv'])) / 6)
-        otext(d, (70, gy), f'검색량 {it["traffic"]}', F_mid, (255, 220, 120), 'lm', 3)
-        d.rounded_rectangle([70, gy + 40, W - 70, gy + 70], 14, fill=(255, 255, 255, 50)); d.rounded_rectangle([70, gy + 40, 70 + (W - 140) * bar, gy + 70], 14, fill=(255, 90, 60, 255))
-        # 보도 카드
-        cy = gy + 140
-        for ci, (s0, e0) in enumerate(titles):
-            if tt < s0 - .2: continue
-            slide = min(1, (tt - s0 + .2) / .35); x0 = 50 + (1 - slide) * 400; nn = it['news'][ci]
-            ls = wrap(d, nn['title'], F_card, W - 200)[:3]; hh = 90 + len(ls) * 58
-            d.rounded_rectangle([x0, cy, x0 + W - 100, cy + hh], 24, fill=(10, 14, 28, 215), outline=(255, 255, 255, 60), width=2)
-            d.rounded_rectangle([x0 + 30, cy + 26, x0 + 30 + d.textlength(nn['source'], font=F_tag) + 30, cy + 72], 12, fill=(255, 70, 80, 255))
-            otext(d, (x0 + 45, cy + 49), nn['source'], F_tag, (255, 255, 255), 'lm')
-            for li, ln in enumerate(ls): otext(d, (x0 + 30, cy + 100 + li * 58), ln, F_card, (240, 240, 245), 'lm')
-            cy += hh + 30
-        # 하단 티커
-        d.rectangle([0, H - 250, W, H - 180], fill=(220, 30, 40, 235)); tw = d.textlength(others + '   ', font=F_tag)
-        off = (tt * 140) % tw
-        x_ = -off
-        while x_ < W: otext(d, (x_, H - 215), others + '   ', F_tag, (255, 255, 255), 'lm'); x_ += tw
-        d.rectangle([0, H - 180, W, H], fill=(8, 10, 18, 240))
-        otext(d, (W / 2, H - 120), 'AI 음성·자동 생성 요약 · 출처: 각 언론사 보도 제목, Google Trends', F_small, (170, 175, 190), 'mm')
-        otext(d, (W / 2, H - 70), '사진·영상은 실제 현장이 아닌 그래픽입니다', F_small, (170, 175, 190), 'mm')
-        # 자막
-        for s0, e0, sgt in subs:
-            if s0 <= tt < e0 + .2:
-                ls = wrap(d, sgt, F_sub, W - 140)[-2:]
-                for li, ln in enumerate(ls): otext(d, (W / 2, H - 420 + li * 70 - (len(ls) - 1) * 35), ln, F_sub, (255, 255, 255), 'mm', 7, (0, 0, 0))
-        if fi == int(FPS * 2.8): fr.convert('RGB').save(poster, quality=86)
-        p.stdin.write(fr.convert('RGB').tobytes())
+        d.rounded_rectangle([40, 60, 250, 122], 14, fill=(220, 30, 40, 255)); d.ellipse([60, 80, 84, 104], fill=(255, 255, 255, int(255 * a))); otext(d, (96, 92), 'TREND', F(40), (255, 255, 255), 'lm')
+        otext(d, (270, 92), 'AI 현장 리포트', F(40), (255, 255, 255), 'lm', 3)
+        otext(d, (W - 40, 92), (NOW + timedelta(seconds=tt)).strftime('%H:%M:%S'), F(40), (255, 220, 120), 'rm', 3)
+        if sc['kind'] != 'hook': otext(d, (40, 165), f'#{rank} {it["kw"]}'[:22], F(40), (255, 255, 255, 200), 'lm', 3)
+        cur = [sc_ for sc_ in scenes if sc_['s'] <= tt < sc_['e']]
+        if cur and sc['kind'] not in ('hook',):
+            ls = wrap(d, cur[-1]['txt'], F(50), W - 160)
+            seg = int((tt - cur[-1]['s']) / max(.1, (cur[-1]['e'] - cur[-1]['s'])) * ((len(ls) + 1) // 2)) * 2
+            ls = ls[seg:seg + 2] or ls[-2:]
+            bh = len(ls) * 66 + 40; d.rounded_rectangle([60, 1520, W - 60, 1520 + bh], 24, fill=(0, 0, 0, 170))
+            for li, ln in enumerate(ls): otext(d, (W / 2, 1520 + 53 + li * 66), ln, F(50), (255, 255, 255), 'mm', 3)
+        d.rectangle([0, H - 140, W, H], fill=(0, 0, 0, 200))
+        otext(d, (W / 2, H - 98), 'AI 음성·자동 생성 요약 · 출처: 각 언론사 보도, Google Trends', F(30, False), (180, 185, 200), 'mm')
+        otext(d, (W / 2, H - 55), '화면은 실제 현장이 아닌 그래픽입니다', F(30, False), (180, 185, 200), 'mm')
+        if fi == int(FPS * 1.4): fr.save(poster, quality=86)
+        p.stdin.write(fr.tobytes())
     p.stdin.close(); p.wait()
     for f in tmp.iterdir(): f.unlink()
     tmp.rmdir()
@@ -214,7 +385,7 @@ def caption(rank, it):
 
 
 if __name__ == '__main__':
-    trends = fetch_trends(); OTHERS = [x['kw'] for x in trends]
+    trends = fetch_trends(); TRENDS = trends
     pick = trends[:N]
     od = OUT / DAY; od.mkdir(parents=True, exist_ok=True); clips = []
     for i, it in enumerate(pick, 1):
