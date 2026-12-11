@@ -39,8 +39,14 @@ git config user.name >nul 2>nul || git config user.name "yunsub2002"
 git config user.email >nul 2>nul || git config user.email "yunsub2002@users.noreply.github.com"
 
 echo [2/4] 올릴 파일 담는 중 (index.html, README.md, feeds 폴더)...
+if exist "trendbot\trend_clips.yml" (
+  if not exist ".github\workflows" mkdir ".github\workflows"
+  copy /y "trendbot\trend_clips.yml" ".github\workflows\trend_clips.yml" >nul
+)
 git add index.html README.md upload.bat
 if exist feeds git add feeds
+if exist trendbot git add trendbot
+if exist .github git add .github
 
 git diff --cached --quiet
 if not errorlevel 1 (

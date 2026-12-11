@@ -239,6 +239,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <!-- ============ 인스타 캐러셀 탭 ============ -->
 <section id="tab-ig" hidden>
   <div class="card">
+    <h2>🔥 오늘의 트렌드 클립 <span class="hint">매일 아침 7시 자동 · Google Trends 한국 급상승 검색어 AI 리포트</span></h2>
+    <div id="trClipBox"><p class="hint">불러오는 중…</p></div>
+    <p class="hint">① 영상을 확인 → '영상 저장'(캡션은 자동 복사) ② 릴스·숏츠·클립에 올리고 캡션 붙여넣기. 화면에 'AI 음성·자동 생성 요약'과 '실제 현장이 아닌 그래픽' 표시가 들어가 있으니 지우지 마세요. 기사 제목이 틀린 내용은 없는지 한 번 보고 올려 주세요.</p>
+  </div>
+  <div class="card">
     <h2>📦 오늘의 완성 피드 <span class="hint">바로 올리면 되는 완성본</span></h2>
     <div id="igFeedBox"><p class="hint">불러오는 중…</p></div>
     <p class="hint">① '이미지 저장' → 사진 앱에 저장(캡션은 자동 복사) ② 인스타 + → 게시물 → 사진을 순서대로 선택 → 캡션 붙여넣기 → 공유. 직접 만들고 싶을 땐 아래 트렌드에서 새로 만들 수 있어요.</p>
@@ -1359,6 +1364,24 @@ async function loadFeeds(){const box=$('#igFeedBox');if(!box)return;
       catch(err){if(err&&err.name!=='AbortError')toast('불러오지 못했어요: '+(err.message||''));e.target.disabled=false}};
     box.append(d)});
 }
+/* ---------- 🔥 트렌드 클립 (GitHub Actions 가 매일 만드는 세로 영상) ---------- */
+async function loadTrendClips(){const box=$('#trClipBox');if(!box)return;let days=[];
+  try{const r=await fetch('feeds/trend/index.json?'+Date.now());if(!r.ok)throw 0;days=await r.json()}
+  catch(e){box.innerHTML='<p class="hint">트렌드 클립은 GitHub Pages 주소로 열었을 때 보여요. (첫 클립은 자동 제작이 한 번 돈 뒤에 나와요)</p>';return}
+  if(!days.length){box.innerHTML='<p class="hint">아직 만든 트렌드 클립이 없어요.</p>';return}
+  box.innerHTML='';days.forEach((dy,di)=>{const h=document.createElement('p');h.className='hint';h.textContent=`${dy.date}${dy.date===today()?' · 오늘':''} (${dy.made} 제작)`;box.append(h);
+    dy.clips.forEach((c,ci)=>{const d=document.createElement('div');d.className='trend'+(di===0&&ci===0?' on':'');
+      d.innerHTML=`<div class="t"><i>#${c.rank}</i>${esc(c.keyword)} <em>${esc(c.traffic)}</em></div>
+        <video src="${esc(c.src)}" poster="${esc(c.poster_src)}" controls playsinline preload="none" style="width:100%;max-width:360px;border-radius:10px;margin-top:8px;display:${di===0?'block':'none'}"></video>
+        <div class="row wrap" style="margin-top:8px"><button class="btn pri sm grow" data-a="save">📲 영상 저장</button><button class="btn sm" data-a="cap">📋 캡션</button></div>`;
+      d.onclick=async e=>{const act=e.target.dataset&&e.target.dataset.a;if(!act){d.querySelector('video').style.display='block';return}
+        try{if(act==='cap')copy(c.caption,'캡션과 해시태그를 복사했어요');
+          if(act==='save'){e.target.disabled=true;e.target.textContent='⏳ 받는 중…';const b=await (await fetch(c.src)).blob();const f=new File([b],`trend_${dy.date}_${c.rank}.mp4`,{type:'video/mp4'});
+            if(navigator.canShare&&navigator.canShare({files:[f]})){await copy(c.caption,'캡션도 복사해 뒀어요');await navigator.share({files:[f]})}else{dl(b,f.name);copy(c.caption,'캡션도 복사해 뒀어요')}
+            e.target.disabled=false;e.target.textContent='📲 영상 저장'}}
+        catch(err){if(err&&err.name!=='AbortError')toast('불러오지 못했어요: '+(err.message||''));e.target.disabled=false;e.target.textContent='📲 영상 저장'}};
+      box.append(d)})});
+}
 $('#igAuto').onclick=autoDraft;
 
 function afterContent(autoImg){
@@ -1571,7 +1594,7 @@ $('#igDone').onclick=()=>{const t=(IG.trend&&IG.trend.title)||'untitled';const h
 
 /* ---------- 시작 ---------- */
 let shown=false;
-window.igOnShow=async function(){showStreak();showTime();if(shown)return;shown=true;loadFeeds();
+window.igOnShow=async function(){showStreak();showTime();if(shown)return;shown=true;loadFeeds();loadTrendClips();
   try{await Promise.race([Promise.all([document.fonts.load('400 60px Anton'),document.fonts.load('900 60px Inter'),document.fonts.load('400 30px Inter'),document.fonts.load('800 60px "Playfair Display"'),document.fonts.load('400 60px "Black Han Sans"'),document.fonts.load('900 60px "Noto Serif KR"'),document.fonts.load('900 60px Pretendard')]),new Promise(r=>setTimeout(r,3000))])}catch(e){}
   if(IG.trend){$('#igPicked').textContent='선택: '+IG.trend.title;$('#igCopyPrompt').disabled=false;$('#igAuto').disabled=false;loadTopicImages(true)}
   if(IG.slides.length){['#igStudio','#igEdit','#igCapCard','#igOut'].forEach(s=>$(s).hidden=false);$('#igCaption').value=IG.caption||'';$('#igAlt').value=IG.alt||'';renderTags();renderAll(true);loadEditor();restoreImages()}

@@ -1,0 +1,59 @@
+name: 오늘의 트렌드 클립 + 사이트 배포
+
+on:
+  schedule:
+    - cron: '47 21 * * *'     # 매일 06:47 (한국 시간) 트렌드 클립 3편 제작
+  push:
+    branches: [main]          # upload.bat 로 앱을 올릴 때도 사이트 다시 배포
+  workflow_dispatch:
+    inputs:
+      count:
+        description: '만들 클립 수 (1~5)'
+        default: '3'
+      make:
+        description: '클립 새로 만들기 (no = 사이트만 다시 배포)'
+        type: choice
+        default: 'yes'
+        options: ['yes', 'no']
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: trend-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - name: 클립 만들기
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.make == 'yes')
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk ffmpeg >/dev/null
+          pip install -q edge-tts pillow numpy
+          python trendbot/make_trend_clips.py "${{ github.event.inputs.count || '3' }}" out
+          D=$(ls out | tail -1)
+          gh release delete "trend-$D" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "trend-$D" out/$D/* --title "트렌드 클립 $D" --notes "Google Trends(한국) 급상승 검색어 AI 리포트 — 자동 생성"
+      - name: 사이트 묶기
+        run: python trendbot/build_site.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
