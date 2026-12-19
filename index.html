@@ -268,7 +268,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <button id="igApplyJson" class="btn pri block" style="margin-top:6px">✅ 원고 적용</button>
     </div>
     <div id="igModeAuto" hidden>
-      <p class="hint" style="margin-top:0">트렌드에 붙은 뉴스 제목·검색량으로 8장짜리 초안을 바로 만들어요. 뼈대로 쓰고 문장은 다듬어 주세요.</p>
+      <p class="hint" style="margin-top:0">관련 기사를 직접 읽어서 <b>무슨 일 → 경위 → 핵심 → 현장 → 반응 → 앞으로</b> 순서로 사진 8장짜리 이야기 카드뉴스를 만들어요. 장마다 짧은 한 문장만 넣어요.</p>
+      <label class="lab">사진</label><div class="seg" id="igPhotoMode"><button data-p="news" class="on">📰 기사 속 사건 사진</button><button data-p="free">🆓 무료 사진 (저작권 안전)</button></div>
+      <p class="hint" id="igPhotoHint" style="margin-top:6px"></p>
       <button id="igAuto" class="btn pri block" style="margin-top:8px" disabled>⚡ 자동 초안 만들기</button>
     </div>
   </div>
@@ -1238,7 +1240,7 @@ async function fetchTrends(force){
     let d=new DOMParser().parseFromString(xml.slice(xml.indexOf('<')),'text/xml');
     if(d.getElementsByTagName('parsererror').length)d=new DOMParser().parseFromString(xml,'text/html');
     const g=(el,n)=>{const x=el.getElementsByTagName(n)[0];return x?clean(x.textContent):''};
-    TRENDS=[...d.getElementsByTagName('item')].map(it=>({title:g(it,'title'),traffic:g(it,'ht:approx_traffic'),pub:g(it,'pubDate'),pic:g(it,'ht:picture'),
+    TRENDS=[...d.getElementsByTagName('item')].map(it=>({title:g(it,'title'),traffic:g(it,'ht:approx_traffic'),pub:g(it,'pubDate'),pic:g(it,'ht:picture'),picSrc:g(it,'ht:picture_source'),
       news:[...it.getElementsByTagName('ht:news_item')].map(n=>({title:g(n,'ht:news_item_title'),url:g(n,'ht:news_item_url'),src:g(n,'ht:news_item_source')})).filter(n=>n.title)})).filter(t=>t.title);
     if(!TRENDS.length)throw new Error('empty');
     TRENDS.sort((a,b)=>trafficNum(b.traffic)-trafficNum(a.traffic));
@@ -1265,24 +1267,64 @@ $('#igTopicGo').onclick=()=>{const v=clean($('#igTopic').value);if(!v)return toa
 
 /* ---------- 슬라이드 모델 ---------- */
 const mk=(type,o={})=>({id:uid(),type,kicker:'',title:'',body:'',emoji:'',stat:'',imgQ:'',imgSrc:null,img:null,credit:null,...o});
-function autoDraft(){
-  const t=IG.trend;if(!t)return;const g=geoOf(t.geo||IG.geo),T=t.title,KR=(t.geo||IG.geo)==='KR';
-  const cat=category(t.title+' '+t.news.map(n=>n.title+' '+n.src).join(' '));const n=t.news.slice(0,3),tr=trafficNum(t.traffic);
-  const S=[mk('cover',{kicker:KR?'📌 오늘의 이슈':'🌍 '+g[2]+' 화제',
-    title:`지금 다들 검색하는\n*${T}*`,body:tr?`오늘 검색 ${fmtK(tr)} · 1분 만에 정리해 드려요 →`:`1분 만에 정리해 드려요 →`,emoji:'🔥',imgQ:t.title})];
-  const ks=['무슨 일이야?','왜 화제야?','한 걸음 더'],es=['📰','⚡','🔎'];
-  n.forEach((x,i)=>S.push(mk('point',{kicker:ks[i],title:cleanHead(x.title),body:'출처: '+x.src,emoji:es[i]})));
-  if(tr)S.push(mk('stat',{kicker:'숫자로 보면',stat:fmtK(tr),title:'구글 검색량',body:`최근 24시간, ${g[2]} 기준`,emoji:'📈'}));
-  S.push(mk('quote',{kicker:'여러분 생각은?',title:`*${T}*, 어떻게 보세요?`,body:'댓글로 의견 남겨 주세요 👇',emoji:'💬'}));
-  S.push(mk('cta',{kicker:'놓치지 마세요',title:'*저장*해 두고\n친구에게 공유하기',body:'나중에 다시 찾기 쉬워요.',emoji:'🔖'}));
-  S.push(mk('cta',{kicker:'팔로우',title:'매일 이슈를\n*1분 카드뉴스*로',body:IG.handle?`${IG.handle} 팔로우하고 내일 이슈도 받아 보세요`:'팔로우하고 내일 이슈도 받아 보세요',emoji:'👉'}));
-  IG.slides=S;IG.sel=0;
-  const srcs=[...new Set(n.map(x=>x.src))].join(', ');
-  IG.caption=`📌 ${T}, 지금 왜 화제일까? 1분 정리 👇\n\n`+n.slice(0,3).map(x=>'✔️ '+cleanHead(x.title)).join('\n')+
-    `\n\n💬 여러분 생각은 어떠세요? 댓글로 남겨 주세요.\n🔖 저장해 두고, 궁금해할 친구에게 공유해 주세요.`+(srcs?`\n\n출처: ${srcs}`:'');
-  IG.alt=`${T}가 화제인 이유를 정리한 카드뉴스`;
-  buildTagPool(t.title,cat,[]);afterContent(true);
+/* ---------- 📰 사건·이야기 중심 자동 초안 (기사 본문 + 기사 사진, 검색량 문구 없음) ---------- */
+const NEWS_BODY_SEL=['#dic_area','#articleBodyContents','#newsct_article','#article-view-content-div','#articletxt','#articleBody','.article_body','.article-body','.news_body','.news_view','.view_con','[itemprop=articleBody]','article'];
+const JUNK_SENT=/기자\s*=|기자$|@|ⓒ|©|무단\s*전재|재배포|저작권|구독|제보|뉴스1|뉴시스\s*$|사진=|그래픽=|영상=|\[.*?(기자|특파원)\]|Copyright|클릭|바로가기|좋아요/;
+function splitSents(txt){return clean(txt).split(/(?<=[다요죠음함임]\.|[.!?])\s+(?=[^\s])/).map(s=>clean(s.replace(/^[▲△■□◆◇●○※▶►·\-–—]+\s*/,''))).filter(s=>s.length>=18&&s.length<=140&&/[가-힣]/.test(s)&&!JUNK_SENT.test(s))}
+async function readArticle(n){const out={title:cleanHead(n.title),src:n.src||'',url:n.url||'',img:'',sents:[]};if(!n.url)return out;
+  try{const html=await Promise.race([fetchHTML(n.url,800),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),14000))]);
+    const d=new DOMParser().parseFromString(html,'text/html');const meta=k=>{const m=d.querySelector(`meta[property="${k}"],meta[name="${k}"]`);return m?clean(m.getAttribute('content')):''};
+    let img=meta('og:image')||meta('twitter:image');if(img&&!/^https?:/.test(img)){try{img=new URL(img,n.url).href}catch(e){img=''}}if(img&&!badImg(img))out.img=img;
+    d.querySelectorAll('script,style,noscript,figure figcaption,.caption,.photo_caption,.img_desc,em.img_desc,table').forEach(x=>x.remove());
+    let body='';for(const sel of NEWS_BODY_SEL){const el=d.querySelector(sel);if(el&&clean(el.textContent).length>200){body=el.innerText||el.textContent;break}}
+    if(!body)body=[...d.querySelectorAll('p')].map(p=>p.textContent).filter(t=>clean(t).length>40).join(' ');
+    const desc=meta('og:description');out.sents=[...new Set([...splitSents(desc),...splitSents(body)])].slice(0,8);
+  }catch(e){console.warn('기사 읽기 실패',n.url,e)}
+  return out}
+const shortSent=(s,max=66)=>{s=clean(s);if(s.length<=max)return s;const cut=s.slice(0,max);const i=Math.max(cut.lastIndexOf(', '),cut.lastIndexOf(' '));return cut.slice(0,i>30?i:max).replace(/[,\s]+$/,'')+'…'};
+const markKey=(s,T)=>{const k=clean(T);if(k&&s.includes(k)&&!s.includes('*'))return s.replace(k,'*'+k+'*');return s};
+async function autoDraft(){
+  const t=IG.trend;if(!t)return;const T=t.title;const btn=$('#igAuto');btn.disabled=true;const old=btn.textContent;
+  btn.innerHTML='<span class="spin"></span> 기사 읽는 중… (10~20초)';
+  try{
+    const cat=category(t.title+' '+t.news.map(n=>n.title+' '+n.src).join(' '));
+    const arts=await Promise.all(t.news.slice(0,4).map(readArticle));
+    // 이야기 문장 고르기: 기사마다 앞쪽 문장부터 번갈아, 비슷한 문장은 건너뜀
+    const used=[],seen=new Set();const sim=s=>s.replace(/[^가-힣A-Za-z0-9]/g,'').slice(0,14);
+    for(let r=0;r<8&&used.length<6;r++)for(const a of arts){const s=a.sents[r];if(!s||used.length>=6)continue;const k=sim(s);if(seen.has(k))continue;seen.add(k);used.push({s,a})}
+    if(used.length<3)arts.forEach(a=>{if(a.title&&used.length<6&&!seen.has(sim(a.title))){seen.add(sim(a.title));used.push({s:a.title,a})}});
+    const KK=['무슨 일이야?','어떻게 된 거야?','핵심은','현장에서는','반응은','앞으로는'],EE=['📰','🔎','📌','📍','💬','⏭️'];
+    const head=arts[0]&&arts[0].title?arts[0].title:T;
+    const S=[mk('cover',{kicker:'📌 오늘의 이슈',title:markKey(shortSent(head,34),T)||`*${T}*`,body:'사진으로 보는 1분 정리 →',emoji:'📰',imgQ:T})];
+    used.slice(0,6).forEach((u,i)=>S.push(mk('point',{kicker:KK[i],title:markKey(shortSent(u.s),T),body:'',emoji:EE[i],imgQ:T,_art:u.a})));
+    const extra=arts.filter(a=>a.title&&!seen.has(sim(a.title))&&a.title!==head);
+    while(S.length<7){const a=extra.shift();S.push(mk('point',{kicker:KK[S.length-1]||'한 걸음 더',title:a?markKey(shortSent(a.title),T):'앞으로 어떻게 될지\n계속 지켜볼게요',body:'',emoji:'🔎',imgQ:T,_art:a}))}
+    S.push(mk('cta',{kicker:'저장 · 팔로우',title:'*저장*해 두고\n매일 이슈 받아보기',body:IG.handle?`${IG.handle} 팔로우하고 내일 이야기도 받아 보세요`:'팔로우하고 내일 이야기도 받아 보세요',emoji:'🔖'}));
+    IG.slides=S.slice(0,8);IG.sel=0;IG.theme='photo';try{initChips()}catch(e){}
+    const srcs=[...new Set(arts.map(a=>a.src).filter(Boolean))].join(', ');
+    IG.caption=`📌 ${shortSent(head,90)}\n\n`+used.slice(0,4).map(u=>'✔️ '+shortSent(u.s,80)).join('\n')+
+      `\n\n💬 여러분은 어떻게 보세요? 댓글로 남겨 주세요.\n🔖 저장해 두고 필요한 친구에게 공유해 주세요.`+(srcs?`\n\n출처: ${srcs}`:'');
+    IG.alt=`${T} 관련 사건을 사진과 함께 정리한 카드뉴스`;
+    buildTagPool(t.title,cat,[]);
+    const useNews=(IG.photoMode||'news')==='news';
+    afterContent(!useNews);
+    if(useNews)await newsImages(arts);
+    toast(used.length>=3?'기사 내용으로 8장을 만들었어요 ✨ 문장을 한 번 다듬어 주세요':'기사 본문을 충분히 못 읽었어요. 제목 위주로 만들었으니 문장을 채워 주세요',3500);
+  }finally{btn.disabled=false;btn.textContent=old}
 }
+/* 기사 사진(og:image) 배치: 장마다 해당 기사 사진, 모자라면 다른 기사·트렌드 사진, 그래도 없으면 무료 사진 */
+async function newsImages(arts){
+  const pool=[];const add=(url,a)=>{if(url&&!pool.some(p=>p.url===url))pool.push({url,thumb:url,title:a?a.title:'',creator:a&&a.src||'언론사',lic:'기사 사진',foreign_landing_url:a?a.url:'',src:a&&a.src||'언론사',news:true})};
+  arts.forEach(a=>add(a.img,a));if(IG.trend&&IG.trend.pic)add(IG.trend.pic,{title:IG.trend.title,src:IG.trend.picSrc||'Google 뉴스',url:''});
+  const usedU=new Set();
+  for(const s of IG.slides){if(s.type==='cta'||s.imgSrc)continue;
+    let x=s._art&&s._art.img&&!usedU.has(s._art.img)?pool.find(p=>p.url===s._art.img):null;
+    if(!x)x=pool.find(p=>!usedU.has(p.url));if(!x)x=pool[IG.slides.indexOf(s)%Math.max(1,pool.length)];
+    if(x){usedU.add(x.url);await setPhoto(s,x)}}
+  IG.slides.forEach(s=>{delete s._art});
+  if(!pool.length){toast('기사 사진을 찾지 못해 무료 사진으로 채울게요');autoImages()}
+}
+
 function buildTagPool(topic,cat,aiTags){
   const tt='#'+String(topic).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'').slice(0,28);
   const br=IG.handle?'#'+IG.handle.replace(/^@/,'').replace(/[^\p{L}\p{N}_]/gu,'').toLowerCase():'';
@@ -1295,28 +1337,27 @@ function aiPrompt(){const t=IG.trend,g=geoOf(t.geo||IG.geo),KR=(t.geo||IG.geo)==
   const news=t.news.length?t.news.map((n,i)=>`${i+1}. "${n.title}" — ${n.src}${n.url?' ('+n.url+')':''}`).join('\n'):'(뉴스 링크 없음 — 직접 검색해서 확인)';
   return `너는 팔로워가 빠르게 늘고 있는 한국 인스타그램 카드뉴스 계정${IG.handle?'('+IG.handle+')':''}의 편집장이야. 오늘의 화제를 1분 만에 이해되게 정리해.
 
-오늘의 구글 트렌드 주제 (${KR?'한국 실시간 검색어':g[2]+'에서 화제 — 한국 독자에게 한국어로 소개'}):
+오늘의 화제 (${KR?'한국':g[2]+'에서 화제 — 한국 독자에게 한국어로 소개'}):
 주제: ${t.title}
-검색량: ${t.traffic||'알 수 없음'} (최근 24시간)
 관련 뉴스:
 ${news}
 
 할 일: 저장·공유가 많이 되는 8장짜리 한국어 카드뉴스(4:5)를 써.
 1. 먼저 뉴스 링크를 열거나 검색해서 실제로 무슨 일이 있었는지 확인해. 확인된 사실만 쓰고, 인용·숫자·날짜를 지어내지 마. 확인 안 된 내용은 "~로 알려졌다"로 써.
 2. 1장(cover): 손가락을 멈추게 하는 제목, 20자 이내. 궁금증은 주되 낚시성 거짓말은 금지.
-3. 2~6장(point): 한 장에 한 가지. "title" 25자 이내, "body" 70자 이내, 쉬운 말과 짧은 문장(~해요/~했어요 체). 순서: 무슨 일 → 왜 화제 → 핵심 사실·숫자 → 반응·앞으로.
-4. 확인된 숫자가 있을 때만 "stat" 장을 하나 넣어 (예: "2.3만", "37%").
-5. 7장: 참여 질문 ("quote"). 8장: 저장·공유·팔로우 유도 ("cta").
+3. 2~7장(point): 사건·이야기를 순서대로 들려줘. 무슨 일 → 어떻게 된 건지(경위) → 핵심 사실 → 현장·당사자 → 반응 → 앞으로. 한 장에 한 가지, 사진 위에 얹을 짧은 글: "title" 35자 이내 한 문장, "body"는 비우거나 20자 이내. 쉬운 말(~해요/~했어요 체).
+4. "검색량", "구글", "트렌드", "다들 검색하는" 같은 말은 쓰지 마. 숫자는 사건 자체의 확인된 숫자만.
+5. 8장: 저장·팔로우 유도 ("cta") 한 장.
 6. 제목마다 핵심 단어 1~2개를 *별표*로 감싸서 강조해.
 7. "kicker"는 짧은 머리글 (예: "무슨 일?", "왜 화제?", "핵심 정리", "숫자로 보면").
-8. "imageQuery": 위키미디어 공용에서 그 장면의 실제 사진을 찾을 검색어. 영어 고유명사 1~4단어 (예: "Son Heung-min", "Seoul snow", "Samsung Galaxy"). 글만 있는 장은 "".
+8. "imageQuery": 그 장의 사건 장면·인물·장소를 보여 줄 사진 검색어. 영어 고유명사 1~4단어 (예: "Son Heung-min", "Seoul snow", "Samsung Galaxy"). 모든 장(cta 제외)에 넣어.
 9. 캡션: 첫 줄은 125자 이내 후킹 문장 → 핵심 내용 3~5줄(검색 키워드를 자연스럽게 넣기) → 질문 + "저장해 두세요"로 마무리. 언론사 이름으로 출처를 밝혀.
 10. 해시태그: 정확히 5개(인스타 제한), 한국어 위주: 주제 1 · 분야 2 · 형식 1(#카드뉴스 등) · 넓은 태그 1. 금지·스팸 태그 금지.
 11. altText: 120자 이내로 카드뉴스 설명.
 12. 정치·사건사고·사망·일반인 관련 주제면 엄격하게 중립적으로 사실만 쓰거나 {"skip": "이유"}로 답해.
 
 마크다운 없이, 아래 형태의 올바른 JSON만 답해:
-{"topic":"","slides":[{"type":"cover|point|stat|quote|cta","kicker":"","title":"","body":"","stat":"","emoji":"이모지 하나","imageQuery":""}],"caption":"","hashtags":["#a","#b","#c","#d","#e"],"altText":""}`}
+{"topic":"","slides":[{"type":"cover|point|cta","kicker":"","title":"","body":"","stat":"","emoji":"이모지 하나","imageQuery":""}],"caption":"","hashtags":["#a","#b","#c","#d","#e"],"altText":""}`}
 $('#igCopyPrompt').onclick=async()=>{if(!IG.trend)return;const p=aiPrompt();
   try{await navigator.clipboard.writeText(p);toast('프롬프트를 복사했어요. Claude/ChatGPT에 붙여넣으세요')}
   catch(e){$('#igJson').value=p;$('#igJson').select();toast('자동 복사가 막혀서 아래 칸에 넣었어요. 직접 복사하세요')}};
@@ -1383,6 +1424,9 @@ async function loadTrendClips(){const box=$('#trClipBox');if(!box)return;let day
       box.append(d)})});
 }
 $('#igAuto').onclick=autoDraft;
+function photoModeUI(){const m=IG.photoMode||'news';document.querySelectorAll('#igPhotoMode button').forEach(b=>b.classList.toggle('on',b.dataset.p===m));
+  $('#igPhotoHint').innerHTML=m==='news'?'⚠️ 기사 사진은 언론사 저작물이에요. 출처를 적어도 <b>허락 없이 수익 계정에 올리면 저작권 신고·삭제·배상 요구</b>를 받을 수 있어요. 문제가 생기면 무료 사진으로 바꾸세요.':'위키미디어·Openverse의 상업 이용 가능한 사진만 써요. 사건 현장 사진은 드물고 인물·장소 사진 위주예요.'}
+$('#igPhotoMode').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;IG.photoMode=b.dataset.p;saveIG();photoModeUI()};photoModeUI();
 
 function afterContent(autoImg){
   ['#igStudio','#igEdit','#igCapCard','#igOut'].forEach(s=>$(s).hidden=false);
@@ -1440,7 +1484,7 @@ function renderTopicStrip(){const box=$('#igTopicImgs');if(!box)return;box.inner
   if(!TOPIC.length){box.innerHTML='<p class="hint">이 주제의 공개 사진을 찾지 못했어요. 원고를 만든 뒤 장면 편집에서 검색어를 바꿔 찾아보세요.</p>';return}
   const h=document.createElement('p');h.className='hint';h.style.margin='0 0 6px';h.textContent=`🎯 "${IG.trend.title}" 실제 사진 ${TOPIC.length}장을 찾았어요 — 원고를 만들면 표지와 본문 장에 자동으로 들어가요.`;box.append(h);
   const g=document.createElement('div');g.className='igimgs';g.style.gridTemplateColumns='repeat(4,minmax(0,1fr))';TOPIC.slice(0,8).forEach(x=>{const im=document.createElement('img');im.loading='lazy';im.alt='';thumbFallback(im,x);im.src=x.thumb;im.title=x.title+' — '+x.creator+' / '+x.lic;g.append(im)});box.append(g)}
-async function setPhoto(s,x){if(!s)return;s.imgSrc=x.url;s.credit={title:x.title||'',creator:x.creator||'',lic:(x.lic||licName(x)).trim(),url:x.foreign_landing_url||'',src:x.src||'Openverse'};s.img=null;renderAll();
+async function setPhoto(s,x){if(!s)return;s.imgSrc=x.url;s.credit={title:x.title||'',creator:x.creator||'',lic:(x.lic||licName(x)).trim(),url:x.foreign_landing_url||'',src:x.src||'Openverse',news:!!x.news};s.img=null;renderAll();
   let im=null;if(/(upload|thumb)\.wikimedia\.org/.test(x.url)){try{im=await urlToImg(x.url)}catch(e){}}if(!im)im=await loadRemoteImage(x.url);
   if(im){s.img=im}else{s.imgSrc=null;s.credit=null;toast('이 사진은 불러오지 못했어요. 다른 사진을 골라주세요')}renderAll();updateCredits();saveIG()}
 async function autoImages(){
@@ -1455,7 +1499,7 @@ async function autoImages(){
 }
 function restoreImages(){IG.slides.forEach(s=>{if(s.imgSrc&&!s.img)(/(upload|thumb)\.wikimedia\.org/.test(s.imgSrc)?urlToImg(s.imgSrc).catch(()=>loadRemoteImage(s.imgSrc)):loadRemoteImage(s.imgSrc)).then(im=>{if(im){s.img=im;renderAll()}})})}
 function updateCredits(){
-  const cr=IG.slides.filter(s=>s.credit&&s.img).map(s=>`"${s.credit.title||'Photo'}" by ${s.credit.creator||'unknown'} (${s.credit.lic}) via ${s.credit.src||'Openverse'}`);
+  const cr=IG.slides.filter(s=>s.credit&&s.img).map(s=>s.credit.news?`${s.credit.creator} 기사 사진`:`"${s.credit.title||'Photo'}" by ${s.credit.creator||'unknown'} (${s.credit.lic}) via ${s.credit.src||'Openverse'}`);
   let c=$('#igCaption').value.replace(/\n*📷 (Photos?|사진 출처): [\s\S]*$/,'');if(cr.length)c+='\n\n📷 사진 출처: '+[...new Set(cr)].join(' · ');
   $('#igCaption').value=IG.caption=c;saveIG()}
 function thumbFallback(im,x){im.onerror=()=>{if(!im._r&&x.url&&im.src!==x.url){im._r=1;im.src=x.url}else im.remove()}}
