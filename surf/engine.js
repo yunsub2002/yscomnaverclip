@@ -20,20 +20,20 @@ function pass(R,frag,uniforms,rt,strips=1,y=0){
 /* 잔물결 노멀(rg)·높이(b)·거품무늬(a): 이어 붙는 512 무늬 */
 export function bakeDetail(R){
   const rt=new THREE.WebGLRenderTarget(512,512,{type:THREE.UnsignedByteType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,depthBuffer:false,anisotropy:Math.min(8,R.capabilities.getMaxAnisotropy())});
-  pass(R,`
-  vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
-  float vn(vec2 p,float P){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-    #define H(o) h2(mod(i+o,P)).x
-    return mix(mix(H(vec2(0,0)),H(vec2(1,0)),f.x),mix(H(vec2(0,1)),H(vec2(1,1)),f.x),f.y);}
-  float fb(vec2 u,float P){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(u*P,P);P*=2.;a*=.5;}return s;}
-  float wor(vec2 u,float P){vec2 p=u*P,i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(x,y);vec2 r=o+h2(mod(i+o,P))-f;float d=dot(r,r);if(d<a){b=a;a=d;}else b=min(b,d);}return sqrt(b)-sqrt(a);}
-  float hgt(vec2 u){float s=0.;for(int i=0;i<34;i++){float k=float(i);vec2 r=h2(vec2(k,k*1.7+3.));float a=r.x*6.2831;float m=1.+floor(pow(r.y,1.6)*22.);
-      vec2 kv=floor(vec2(cos(a),sin(a))*m+.5);if(kv==vec2(0.))kv=vec2(1.,2.);float w=dot(kv,u)*6.2831+k*2.4;float c=1.-abs(sin(w*.5+.0));s+=(c*1.4-.5)*pow(length(kv),-1.15);}return s*.34;}
+  // 물결 34개의 방향·세기는 자바스크립트로, 난수는 정수로 계산 (그래픽카드마다 값이 달라지지 않게)
+  const ih=(x,y)=>{let n=(Math.imul(x,374761393)+Math.imul(y,668265263))|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967296};
+  const wv=[];for(let i=0;i<34;i++){const a=ih(i,1)*6.2831,m=1+Math.floor(Math.pow(ih(i,2),1.6)*22);let x=Math.floor(Math.cos(a)*m+.5),y=Math.floor(Math.sin(a)*m+.5);if(!x&&!y){x=1;y=2}wv.push(new THREE.Vector4(x*6.2831853,y*6.2831853,i*2.4,Math.pow(Math.hypot(x,y),-1.15)))}
+  pass(R,`uniform vec4 uW[34];
+  vec2 h2(vec2 p){uvec2 q=uvec2(p+.5);uint n=q.x*374761393u+q.y*668265263u;n=(n^(n>>13))*1274126177u;n^=n>>16;uint k=n*1597334677u;k^=k>>15;return vec2(float(n>>8),float(k>>8))/16777216.;}
+  float vn(vec2 p,float P){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(mod(i,P)).x,h2(mod(i+vec2(1,0),P)).x,f.x),mix(h2(mod(i+vec2(0,1),P)).x,h2(mod(i+vec2(1,1),P)).x,f.x),f.y);}
+  float fb(vec2 u,float P){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(u*P+float(i)*7.,P);P*=2.;a*=.5;}return s;}
+  float wor(vec2 u,float P){vec2 p=u*P,i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(x,y);vec2 r=o+h2(mod(i+o+P,P))-f;float d=dot(r,r);if(d<a){b=a;a=d;}else b=min(b,d);}return sqrt(b)-sqrt(a);}
+  float hgt(vec2 u){float s=0.;for(int i=0;i<34;i++){float c=1.-abs(sin((dot(uW[i].xy,u)+uW[i].z)*.5));s+=(c*1.4-.5)*uW[i].w;}return s*.34;}
   void main(){vec2 u=vU;u+=(vec2(fb(u+.37,4.),fb(u+.71,4.))-.5)*.05;float e=1./512.;float h=hgt(u);
     vec2 g=vec2(hgt(u+vec2(e,0.))-h,hgt(u+vec2(0.,e))-h)/e;
     vec2 w=vU+(vec2(fb(vU,6.),fb(vU+.5,6.))-.5)*.10;
     float l1=1.-smoothstep(0.,.34,wor(w,7.)),l2=1.-smoothstep(0.,.42,wor(w+.3,17.));float f=max(l1*.8,l2*.62)*.62+fb(vU+.2,10.)*.52;
-    gl_FragColor=vec4(clamp(g*.045+.5,0.,1.),clamp(h*.5+.5,0.,1.),clamp(f*1.05,0.,1.));}`,{},rt);
+    gl_FragColor=vec4(clamp(g*.045+.5,0.,1.),clamp(h*.5+.5,0.,1.),clamp(f*1.05,0.,1.));}`,{uW:{value:wv}},rt);
   return rt.texture}
 
 /* 하늘: 지도마다 한 번 구워 두고 배경·반사에 같이 씀 */

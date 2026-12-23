@@ -233,8 +233,8 @@ const up=e=>{if(e.pointerId===J.id){J.id=null;J.dx=J.dy=0;$('stick').classList.r
 const dz=v=>Math.abs(v)<.16?0:Math.sign(v)*(Math.abs(v)-.16)/.84;
 function input(){const z=window.__g.fixed;if(z){IN.x=z[0];IN.y=z[1];IN.b=!!z[2];IN.bp=false;return}const x=(K.ArrowRight||K.KeyD?1:0)-(K.ArrowLeft||K.KeyA?1:0),y=(K.ArrowUp||K.KeyW?1:0)-(K.ArrowDown||K.KeyS?1:0);IN.x=x||dz(J.dx);IN.y=y||dz(-J.dy);IN.b=!!(K.Space||J.b!=null);IN.bp=!!IN.bq;IN.bq=0}
 /* ================= 반복 ================= */
-let last=0,ft=16,ftN=0;function loop(now){requestAnimationFrame(loop);const raw=now-last;last=now;let dt=clamp(raw/1000,.001,.05);if(paused||G.state==='load')return;
-  ft+=(Math.min(raw,80)-ft)*.05;if(++ftN>90&&QP==null){ftN=0;if(ft>25&&pr>.7){pr=Math.max(.7,pr-.15);size()}else if(ft<15&&pr<prMax){pr=Math.min(prMax,pr+.1);size()}}
+let last=0,ft=16,ftN=-150,prCap=9;function loop(now){requestAnimationFrame(loop);const raw=now-last;last=now;let dt=clamp(raw/1000,.001,.05);if(paused||G.state==='load')return;
+  ft+=(Math.min(raw,80)-ft)*.05;if(sw||raw>400){ftN=-90;ft=16}if(++ftN>90&&QP==null){ftN=0;if(ft>25&&pr>.75){prCap=pr-.1;pr=Math.max(.75,pr-.15);size()}else if(ft<18.5&&pr<Math.min(prMax,prCap)-.02){pr=Math.min(prMax,prCap,pr+.12);size()}}
   tickGame(dt)}
 function tickGame(dt){if(G.state==='play')input();else ai();
   if(G.state==='over'){dt*=.45}const n=dt>.02?2:1;for(let i=0;i<n;i++){phys(dt/n);IN.bp=false}
