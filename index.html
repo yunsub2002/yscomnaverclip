@@ -1508,8 +1508,9 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math
    ④ 같은 사진(크기만 다른 복사본·통신사 배포 사진)은 지문으로 걸러 7장을 모두 다르게 채움 */
 const PH_BAD=/logo|icon|banner|btn_|button|reporter|byline|journalist|profile|sns_|share|kakao|facebook|twitter|insta|youtube|\/ad[s_/-]|advert|sprite|blank|spacer|1x1|pixel|loading|default_?img|no_?image|noimg|subscribe|copyright|watermark|emoticon|sticker|\.gif(\?|$)|\.svg(\?|$)|w80_blur|placeholder|thumb_?default|qr_?code|app_?down/i;
 const PH_STOP=new Set('있다 있는 있어 했다 했다고 한다 이번 지난 오늘 내일 어제 관련 위해 대해 통해 따르면 밝혔다 말했다 전했다 것으로 것이다 이라고 라고 그리고 하지만 또한 이후 당시 이날 현재 모든 가장 기자 뉴스 사진 영상 무슨 어떻게 핵심은 현장에서는 반응은 앞으로는 한걸음 오늘의 이슈'.split(' '));
+const PH_GFX=/그래픽|인포그래픽|도표|차트|그래프|지분|지배구조|일러스트|캡처|캡쳐|자료\s*=|표\s*=|출처\s*=|graphic|chart|infographic|_table|diagram|_gfx|\/gfx\//i;
 const phNorm=u=>{try{const x=new URL(u);let p=x.pathname.replace(/_(\d{2,4})x(\d{2,4})(?=\.)/,'').replace(/\/(w|h|thumb|resize)\/?\d+\//i,'/').replace(/-\d{2,4}x\d{2,4}(?=\.)/,'');return(x.hostname.replace(/^(imgnews|mimgnews|img\d*|image\d*|cdn\d*|photo\d*|thumb\d*|news)\./,'')+p).toLowerCase()}catch(e){return String(u)}};
-const phToks=s=>[...new Set((clean(s).replace(/\*/g,'').match(/[가-힣]{2,}|[A-Za-z][A-Za-z0-9]{2,}|\d{2,}/g)||[]).map(w=>w.replace(/(으로|에서|에게|까지|부터|이라|라는|이며|하고|했다|한다|하는|했던|되는|됐다|이다|은|는|이|가|을|를|의|에|도|와|과|로|만)$/,'')).filter(w=>w.length>=2&&!PH_STOP.has(w)).map(w=>w.toLowerCase()))];
+const phToks=s=>[...new Set((clean(s).replace(/\*/g,'').match(/[가-힣]{2,}|[A-Za-z][A-Za-z0-9]{1,}|\d{2,}/g)||[]).map(w=>w.replace(/(으로|에서|에게|까지|부터|이라|라는|이며|하고|했다|한다|하는|했던|되는|됐다|이다|은|는|이|가|을|를|의|에|도|와|과|로|만)$/,'')).filter(w=>w.length>=2&&!PH_STOP.has(w)).map(w=>w.toLowerCase()))];
 const PH={pool:[],arts:[],forT:'',busy:null,hashes:new Map()};
 /* 1) 기사 본문 사진 + 사진 설명 뽑기 */
 function articleImages(d,base,title){const out=[];const seen=new Set();
@@ -1518,7 +1519,10 @@ function articleImages(d,base,title){const out=[];const seen=new Set();
   const meta=k=>{const m=d.querySelector(`meta[property="${k}"],meta[name="${k}"]`);return m?clean(m.getAttribute('content')):''};
   const og=meta('og:image')||meta('twitter:image');if(og)push(og,meta('og:description')||title,1);
   let body=null;for(const sel of NEWS_BODY_SEL){const el=d.querySelector(sel);if(el&&clean(el.textContent).length>150){body=el;break}}
-  (body||d).querySelectorAll('img').forEach(im=>{
+  if(!body)return out;
+  body.querySelectorAll('img').forEach(im=>{
+    if(im.closest('a[href]:not([href^="#"]):not([href$=".jpg"]):not([href$=".jpeg"]):not([href$=".png"])'))return;
+    if(im.closest('[class*="relat"],[class*="recom"],[class*="popular"],[class*="rank"],[class*="aside"],[class*="banner"],[class*="promo"],[class*="byline"],[class*="reporter"],[class*="journalist"],[class*="sns"],[class*="share"],[class*="footer"],[class*="copyright"],[id*="relat"],[id*="recom"],aside,nav,footer,iframe,[class*="ad_"],[class*="-ad"],[class*="ads"]'))return;
     const src=im.getAttribute('data-src')||im.getAttribute('data-original')||im.getAttribute('data-lazy-src')||im.getAttribute('data-lazy')||(im.getAttribute('srcset')||'').split(/\s+/)[0]||im.getAttribute('src')||'';
     const w=+im.getAttribute('width')||0,h=+im.getAttribute('height')||0;if((w&&w<200)||(h&&h<120))return;
     const fig=im.closest('figure,.end_photo_org,.img_area,.photo,.art_photo,.article-photo,.news_photo,table');
@@ -1549,41 +1553,55 @@ async function moreNews(q,max=10){q=clean(q);if(!q)return[];const out=[];
         out.push({title:g('title'),url:link,src:g('News:Source')||'',img,desc:g('description')})})})(),
     (async()=>{const x=await fetchHTML(`https://search.naver.com/search.naver?where=news&sm=tab_jum&sort=1&query=${encodeURIComponent(q)}`,2000);
       const d=new DOMParser().parseFromString(x,'text/html');
-      const as=[...d.querySelectorAll('a.news_tit,a[href*="n.news.naver.com"],a[data-heatmap-target=".tit"]')];
+      const as=[...d.querySelectorAll('a.news_tit')];
       as.slice(0,14).forEach(a=>{const t=clean(a.getAttribute('title')||a.textContent);const u=a.getAttribute('href')||'';if(t.length<10||!/^https?:/.test(u))return;
-        const box=a.closest('li,.news_wrap,.sds-comps-vertical-layout,div');const im=box&&box.querySelector('img[data-lazysrc],img.thumb,img[src*="pstatic"]');
+        const box=a.closest('li.bx,li');const im=box&&box.querySelector('img.thumb,img[data-lazysrc]');
         let img=im?(im.getAttribute('data-lazysrc')||im.getAttribute('src')||''):'';if(/^data:/.test(img))img='';if(img)img=img.replace(/([?&])type=[^&]*/,'$1type=w966');
         out.push({title:t,url:u,src:'',img})})})()];
   await Promise.allSettled(jobs.map(j=>Promise.race([j,new Promise((_,r)=>setTimeout(()=>r(0),16000))])));
   const seen=new Set();return out.filter(n=>{const k=n.title.replace(/[^가-힣A-Za-z0-9]/g,'').slice(0,16);if(!n.title||seen.has(k))return false;seen.add(k);return true}).slice(0,max)}
 /* 트렌드 기사 + 추가 기사를 함께 읽기 (앞 4개는 원고용, 전부 사진용) */
+/* 맥락어: 트렌드 원래 기사 제목들의 핵심어 (예: 김주원 → DB, 부회장) — 동명이인 기사 거르기용 */
+function phCtx(t){const tw=new Set(phToks(t.title));const cnt=new Map();(t.news||[]).slice(0,4).forEach((n,i)=>{new Set(phToks(cleanHead(n.title))).forEach(w=>{if(tw.has(w)||[...tw].some(x=>w.includes(x)))return;cnt.set(w,(cnt.get(w)||0)+(i===0?1.5:1))})});
+  return[...cnt.entries()].filter(e=>e[1]>=1.5).sort((a,b)=>b[1]-a[1]).slice(0,6).map(e=>e[0])}
 async function gatherArticles(t,onStep){
   const base=(t.news||[]).slice(0,4);let extra=[];
-  try{extra=await moreNews(t.title,10)}catch(e){}
+  const c0=phCtx(t);try{const qs=[t.title+(c0[0]?' '+c0[0]:''),c0[1]?t.title+' '+c0[1]:''].filter(Boolean);for(const q of qs){extra=extra.concat(await moreNews(q,8))}}catch(e){}
+  const tw=phToks(t.title);const relOK=n=>{const h=phToks((n.title||'')+' '+(n.desc||''));const hit=tw.filter(w=>h.some(x=>x===w||x.includes(w)||(x.length>=3&&w.includes(x)))).length;return tw.length?hit>=Math.min(tw.length,2)||hit===tw.length:true};
+  extra=extra.filter(relOK);
   const keyOf=n=>cleanHead(n.title||'').replace(/[^가-힣A-Za-z0-9]/g,'').slice(0,16);const ks=new Set(base.map(keyOf));
   const list=base.concat(extra.filter(n=>{const k=keyOf(n);if(ks.has(k))return false;ks.add(k);return true})).slice(0,12);
   let done=0;const arts=await Promise.all(list.map(n=>readArticle(n).then(a=>{if(!a.imgs.length&&n.img)a.imgs=[{url:n.img,cap:n.title,og:1}];done++;onStep&&onStep(done,list.length);return a})));
+  const nb=base.length;const ctx=phCtx(t);PH.ctx=ctx;
+  arts.forEach((a,i)=>{if(i<nb){a.rel=1;return}const tx=phToks(a.title+' '+a.sents.slice(0,4).join(' '));const topicOK=!tw.length||tw.every(w=>tx.some(x=>x===w||x.includes(w)));
+    const ctxOK=!ctx.length||ctx.some(w=>tx.some(x=>x===w||x.includes(w)||(x.length>=3&&w.includes(x))));a.rel=topicOK&&ctxOK?1:0});
   PH.arts=arts;PH.forT=t.title;buildPool(arts);return arts}
 function buildPool(arts){const pool=[],seen=new Set();
   const add=(x,a)=>{const k=phNorm(x.url);if(seen.has(k))return;seen.add(k);pool.push({url:x.url,thumb:x.url,title:x.cap||a.title,cap:x.cap||'',atitle:a.title||'',creator:a.src||'언론사',lic:'기사 사진',foreign_landing_url:a.url||'',src:a.src||'언론사',news:true,og:!!x.og,ai:arts.indexOf(a),toks:phToks((x.cap||'')+' '+(a.title||''))})};
   // 기사마다 1장씩 번갈아 넣어서 한 기사 사진만 몰리지 않게
-  for(let r=0;r<10;r++)arts.forEach(a=>{const x=(a.imgs||[])[r];if(x)add(x,a)});
+  const okA=arts.filter(a=>a.rel!==0);
+  okA.forEach(a=>{const x=(a.imgs||[]).find(z=>z.og)||(a.imgs||[])[0];if(x)add(x,a)});           // 1순위: 기사 대표 사진
+  for(let r=0;r<10;r++)okA.forEach(a=>{const x=(a.imgs||[])[r];if(x)add(x,a)});              // 2순위: 본문 사진
   if(IG.trend&&IG.trend.pic)add({url:IG.trend.pic,cap:IG.trend.title,og:1},{title:IG.trend.title,src:IG.trend.picSrc||'Google 뉴스',url:''});
   PH.pool=pool;IG.phPool=pool.slice(0,60).map(({toks,...r})=>r);return pool}
 /* 3) 사진 지문(작게 줄인 8x8 밝기)으로 같은 사진 거르기 */
 function phHash(im){try{const c=document.createElement('canvas');c.width=c.height=9;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,9,9);const d=x.getImageData(0,0,9,9).data;let b='';
   for(let y=0;y<8;y++)for(let i=0;i<8;i++){const p=(y*9+i)*4,q=(y*9+i+1)*4;const L=d[p]*.3+d[p+1]*.59+d[p+2]*.11,R2=d[q]*.3+d[q+1]*.59+d[q+2]*.11;b+=L>R2?1:0}return b}catch(e){return null}}
+function phIsGraphic(im){try{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,32,32);const d=x.getImageData(0,0,32,32).data;let white=0;const bins=new Map();
+  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];if(r>232&&g>232&&b>232)white++;const k=(r>>5)+'-'+(g>>5)+'-'+(b>>5);bins.set(k,(bins.get(k)||0)+1)}
+  const top=[...bins.values()].sort((a,b)=>b-a);const flat=(top[0]+(top[1]||0)+(top[2]||0))/1024;return (white/1024>.6&&flat>.8)||flat>.9}catch(e){return false}}
 const phDist=(a,b)=>{let n=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])n++;return n};
 async function phLoad(x){let im=null;if(/(upload|thumb)\.wikimedia\.org/.test(x.url)){try{im=await urlToImg(x.url)}catch(e){}}if(!im)im=await loadRemoteImage(x.url);return im}
 const phOkShape=im=>im&&im.width>=360&&im.height>=240&&im.width/im.height<2.6&&im.height/im.width<2.2;
 /* 장에 사진 넣기 (실패·작은 사진·중복이면 다음 후보) */
 async function placeBest(s,cands,usedK,usedH){
   for(const x of cands.slice(0,8)){const k=phNorm(x.url);if(usedK.has(k))continue;usedK.add(k);
-    const im=await phLoad(x);if(!phOkShape(im))continue;const h=phHash(im);if(h&&usedH.some(u=>phDist(u,h)<=7))continue;
+    const im=await phLoad(x);if(!phOkShape(im))continue;if(!x._force&&phIsGraphic(im)){x.gfx=1;continue}const h=phHash(im);if(h&&usedH.some(u=>phDist(u,h)<=7))continue;
     if(h)usedH.push(h);s.img=im;s.imgSrc=x.url;s.credit={title:x.title||'',creator:x.creator||'',lic:(x.lic||licName(x)).trim(),url:x.foreign_landing_url||'',src:x.src||'Openverse',news:!!x.news,cap:shortSent(x.cap||'',46)};s._h=h;renderAll();return true}
   return false}
 /* 장 문장 ↔ 사진 설명 점수 */
 function phScore(s,x,idx,perArt){const st=phToks((s.title||'')+' '+(s.body||'')+' '+(s.kicker||'')+' '+(s.imgQ||''));let sc=0;
+  const tw=IG.trend?phToks(IG.trend.title):[];const xt=phToks((x.cap||'')+' '+(x.atitle||''));if(tw.length&&!tw.some(w=>xt.some(t=>t===w||t.includes(w))))sc-=6;if(x.og)sc+=2.5;if(x.gfx||PH_GFX.test((x.cap||'')+' '+x.url))sc-=9;
   st.forEach(w=>{if(x.toks.some(t=>t===w||(w.length>=3&&(t.includes(w)||w.includes(t)))))sc+=2});
   if(s._ai!=null&&x.ai===s._ai)sc+=4;if(x.cap)sc+=.8;if(idx===0&&x.og)sc+=1.5;sc-=(perArt[x.ai]||0)*1.2;return sc}
 async function assignNewsPhotos(only){
@@ -1591,15 +1609,15 @@ async function assignNewsPhotos(only){
   const usedK=new Set(),usedH=[],perArt={};
   IG.slides.forEach(s=>{if(s.img&&!slides.includes(s)){if(s.imgSrc)usedK.add(phNorm(s.imgSrc));if(s._h)usedH.push(s._h)}});
   let ok=0;for(const s of slides){const i=IG.slides.indexOf(s);
-    const c=pool.filter(x=>!usedK.has(phNorm(x.url))).map(x=>({x,sc:phScore(s,x,i,perArt)})).sort((a,b)=>b.sc-a.sc).map(o=>o.x);
+    const c=pool.filter(x=>!usedK.has(phNorm(x.url))).map(x=>({x,sc:phScore(s,x,i,perArt)})).filter(o=>o.sc>-4).sort((a,b)=>b.sc-a.sc).map(o=>o.x);
     s.img=null;s.imgSrc=null;s.credit=null;s._h=null;
     if(await placeBest(s,c,usedK,usedH)){ok++;const x=pool.find(p=>p.url===s.imgSrc);if(x)perArt[x.ai]=(perArt[x.ai]||0)+1}}
   const miss=slides.filter(s=>!s.img);if(miss.length)await assignFreePhotos(miss,usedK,usedH);
   renderAll();updateCredits();saveIG();phStatus();return ok}
 /* 무료 사진: 장마다 그 장 문장의 고유명사로 따로 검색 (주제 사진 묶음은 보조) */
 async function slideQueries(s){const qs=[];if(s.imgQ&&IG.trend&&clean(s.imgQ).toLowerCase()!==IG.trend.title.toLowerCase())qs.push(s.imgQ);
-  const tk=phToks(s.title||'').filter(w=>!/^\d+$/.test(w)).slice(0,3);if(tk.length>=2)qs.push(tk.slice(0,2).join(' '));tk.forEach(w=>{if(w.length>=2)qs.push(w)});
-  if(IG.trend&&tk.length)qs.push(IG.trend.title+' '+tk[0]);return[...new Set(qs.map(clean).filter(Boolean))].slice(0,4)}
+  const T=IG.trend?IG.trend.title:'';const tw=phToks(T);const tk=phToks(s.title||'').filter(w=>!/^\d+$/.test(w)&&!tw.includes(w)).slice(0,2);
+  if(T){tk.forEach(w=>qs.push(T+' '+w));qs.push(T)}return[...new Set(qs.map(clean).filter(Boolean))].slice(0,4)}
 async function assignFreePhotos(slides,usedK=new Set(),usedH=[]){
   const topic=[...(await loadTopicImages(false))];
   for(const s of slides){if(s.type==='cta'&&IG.slides.indexOf(s)!==0)continue;let cands=[];
@@ -1626,12 +1644,12 @@ function phStatus(msg,busy){const el=$('#igPhStat');if(!el)return;const n=IG.sli
   const hs=IG.slides.map(s=>s._h).filter(Boolean);let dup=0;for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++)if(phDist(hs[i],hs[j])<=7)dup++;
   el.innerHTML=(busy?'<span class="spin"></span> ':'')+(msg||`📸 사진 ${f}/${n}장 · 후보 ${PH.pool.length||(IG.phPool||[]).length}장${dup?' · ⚠️ 비슷한 사진 '+dup+'쌍':' · 모두 다른 사진 ✅'}`)}
 function phRestorePool(){if(!PH.pool.length&&(IG.phPool||[]).length){PH.pool=IG.phPool.map(x=>({...x,toks:phToks((x.cap||'')+' '+(x.atitle||''))}));PH.forT=IG.trend?IG.trend.title:''}}
-function phGrid(s){const G=$('#igImgGrid');phRestorePool();if(!PH.pool.length){G.innerHTML='<p class="hint" style="grid-column:1/-1">아직 모은 사건 사진이 없어요. "기사 더 찾기"를 눌러 주세요.</p>';return}
+function phGrid(s){const G=$('#igImgGrid');phRestorePool();if(PH.pool.length<20&&!PH.autoMore&&IG.trend&&$('#igPhMore')){PH.autoMore=1;setTimeout(()=>$('#igPhMore').click(),50)}if(!PH.pool.length){G.innerHTML='<p class="hint" style="grid-column:1/-1">아직 모은 사건 사진이 없어요. "기사 더 찾기"를 눌러 주세요.</p>';return}
   const i=IG.slides.indexOf(s),perArt={};const used=new Set(IG.slides.filter(z=>z!==s&&z.imgSrc).map(z=>phNorm(z.imgSrc)));
   const list=PH.pool.map(x=>({x,sc:phScore(s,x,i,perArt)})).sort((a,b)=>b.sc-a.sc).map(o=>o.x);G.innerHTML='';
   list.slice(0,24).forEach(x=>{const w=document.createElement('div');w.className='phc'+(used.has(phNorm(x.url))?' used':'');const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=wsrv(x.url,330);im.onerror=()=>{if(!im._r){im._r=1;im.src=x.url}else w.remove()};
-    const t=document.createElement('span');t.textContent=(used.has(phNorm(x.url))?'다른 장에 사용 중 · ':'')+(x.cap||x.atitle||'').slice(0,40);w.title=(x.cap||x.atitle||'')+' — '+x.src;w.append(im,t);
-    w.onclick=async()=>{s.img=null;s.imgSrc=null;s._h=null;w.style.opacity=.5;const others=IG.slides.filter(z=>z!==s).map(z=>z._h).filter(Boolean);if(!await placeBest(s,[x],new Set(),[]))toast('이 사진은 불러오지 못했어요');else{const d=others.some(h=>s._h&&phDist(h,s._h)<=7);if(d)toast('⚠️ 다른 장과 비슷한 사진이에요');}updateCredits();saveIG();phStatus();phGrid(s)};G.append(w)})}
+    const t=document.createElement('span');t.textContent=(used.has(phNorm(x.url))?'다른 장에 사용 중 · ':'')+(x.gfx||PH_GFX.test((x.cap||'')+' '+x.url)?'📊 그래픽 · ':'')+(x.cap||x.atitle||'').slice(0,40);w.title=(x.cap||x.atitle||'')+' — '+x.src;w.append(im,t);
+    w.onclick=async()=>{s.img=null;s.imgSrc=null;s._h=null;w.style.opacity=.5;const others=IG.slides.filter(z=>z!==s).map(z=>z._h).filter(Boolean);x._force=1;const okp=await placeBest(s,[x],new Set(),[]);delete x._force;if(!okp)toast('이 사진은 불러오지 못했어요');else{const d=others.some(h=>s._h&&phDist(h,s._h)<=7);if(d)toast('⚠️ 다른 장과 비슷한 사진이에요');}updateCredits();saveIG();phStatus();phGrid(s)};G.append(w)})}
 function phTools(){if($('#igPhTools'))return;const anchor=$('#igImgGrid');const box=document.createElement('div');box.id='igPhTools';
   box.innerHTML=`<p class="hint" id="igPhStat" style="margin:8px 0 6px"></p><div class="row wrap"><button class="btn sm" id="igPhCand">📰 이 장에 맞는 사건 사진</button><button class="btn sm" id="igPhShuffle">🔀 7장 모두 다양하게 다시</button><button class="btn sm ghost" id="igPhMore">➕ 기사 더 찾아 사진 늘리기</button></div>`;
   anchor.parentNode.insertBefore(box,anchor);
@@ -1639,8 +1657,8 @@ function phTools(){if($('#igPhTools'))return;const anchor=$('#igImgGrid');const 
   $('#igPhShuffle').onclick=async e=>{const b=e.target;b.disabled=true;try{phRestorePool();if(!PH.pool.length&&IG.trend&&(IG.photoMode||'news')==='news')await gatherArticles(IG.trend,(a,c)=>phStatus(`📰 기사 ${a}/${c}개 읽는 중…`,true));
       if(PH.pool.length&&(IG.photoMode||'news')==='news'){PH.pool=shuffle(PH.pool);await assignNewsPhotos()}else{IG.slides.forEach(s=>{if(s.type!=='cta'){s.img=null;s.imgSrc=null;s._h=null}});await assignFreePhotos(IG.slides.filter(s=>s.type!=='cta'))}toast('장마다 다른 사진으로 다시 채웠어요 🔀')}finally{b.disabled=false}};
   $('#igPhMore').onclick=async e=>{const b=e.target;if(!IG.trend)return toast('먼저 주제를 골라 주세요');b.disabled=true;const before=PH.pool.length;
-    try{const q=clean($('#igImgQ').value)||IG.trend.title;phStatus('📰 기사 더 찾는 중…',true);const ns=await moreNews(q,12);const fresh=ns.filter(n=>!PH.arts.some(a=>a.url===n.url));
-      const arts=await Promise.all(fresh.map(n=>readArticle(n).then(a=>{if(!a.imgs.length&&n.img)a.imgs=[{url:n.img,cap:n.title,og:1}];return a})));PH.arts=PH.arts.concat(arts);buildPool(PH.arts);PH.forT=IG.trend.title;saveIG();
+    try{const ctx=PH.ctx||phCtx(IG.trend);const q0=clean($('#igImgQ').value)||IG.trend.title;const q=ctx[0]&&!q0.includes(ctx[0])?q0+' '+ctx[0]:q0;phStatus('📰 "'+q+'" 기사 더 찾는 중…',true);const ns=await moreNews(q,12);const fresh=ns.filter(n=>!PH.arts.some(a=>a.url===n.url));
+      const arts=await Promise.all(fresh.map(n=>readArticle(n).then(a=>{if(!a.imgs.length&&n.img)a.imgs=[{url:n.img,cap:n.title,og:1}];return a})));const tw=phToks(IG.trend.title);arts.forEach(a=>{const tx=phToks(a.title+' '+a.sents.slice(0,4).join(' '));const hit=w=>tx.some(x=>x===w||x.includes(w));a.rel=(!tw.length||tw.every(hit))&&(!ctx.length||ctx.some(hit))?1:0});PH.arts=PH.arts.concat(arts);buildPool(PH.arts);PH.forT=IG.trend.title;saveIG();
       toast(`사건 사진 ${PH.pool.length-before}장을 더 찾았어요 (총 ${PH.pool.length}장)`);const s=IG.slides[IG.sel];if(s)phGrid(s)}catch(err){toast('기사를 더 찾지 못했어요. 잠시 뒤 다시 해 보세요')}finally{b.disabled=false;phStatus()}}}
 
 function updateCredits(){
