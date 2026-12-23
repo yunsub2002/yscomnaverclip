@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>빅웨이브 서핑</title>
+<meta name="claude:search" content="휴대폰과 컴퓨터 브라우저에서 바로 하는 3D 서핑 아케이드 게임. 큰 머리에 안경을 쓰고 링 과자를 문 캐릭터가 거대한 파도의 튜브를 통과하고, 꼭대기에서 점프해 회전 기술로 점수를 모은다. 하와이, 제주 노을, 발리, 폭풍, 오로라, 네온 도시 등 6개 바다와 아케이드, 타임어택, 링 러시 모드, 보드 상점이 있다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#06222e"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="빅웨이브">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fff;--ring:#ffc247;--sea:#0b5468;--dark:#04161e;--hot:#ff5b3a;--l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--t:max(12px,env(safe-area-inset-top));--b:max(14px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#06222e;color:var(--ink);font:500 15px/1.45 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid var(--ring);outline-offset:3px}ul{list-style:none;margin:0;padding:0}
+.lay{position:fixed;inset:0;opacity:0;pointer-events:none;transition:opacity .25s}[data-s=menu] #menu,[data-s=play] #hud,[data-s=count] #hud,[data-s=over] #over{opacity:1}[data-s=menu] #menu,[data-s=over] #over{pointer-events:auto}
+.disp{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head>
+<body data-s="load">
+<canvas id="c"></canvas>
+<style>
+#fade,#white,#danger,#tint{position:fixed;inset:0;pointer-events:none;opacity:0}#fade{background:#04161e;transition:opacity .22s}#fade.on,#white.on{opacity:1}#white{background:radial-gradient(#fff,#d8f2f8cc);transition:opacity .35s}#danger{background:linear-gradient(90deg,#ff3b1fb0,transparent 34%)}
+#tint{box-shadow:inset 0 0 90px 12px #ffb42f;transition:opacity .3s}.fever #tint{opacity:.85;animation:pu .5s infinite alternate}@keyframes pu{to{opacity:.45}}
+#pad{position:fixed;inset:0;display:none}[data-s=play] #pad{display:block}
+#hud .row{position:absolute;left:var(--l);right:var(--r);top:var(--t);display:flex;justify-content:space-between;align-items:flex-start;text-shadow:0 2px 6px #0009}
+#score{font-size:clamp(38px,8vmin,60px);line-height:.95}#sub{display:flex;align-items:center;gap:10px;margin-top:6px}#mul{font-size:26px;line-height:1;color:var(--ring)}#mul.hot{color:#ff8a5c}
+.bar{width:104px;height:7px;border-radius:9px;background:#0007;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--ring);border-radius:9px}
+#rt{text-align:right}#stat{font-size:28px;line-height:1.05;color:#ff6b5a;letter-spacing:2px}#stat.warn{animation:pu .3s infinite alternate}#rt p{margin:3px 0 0;font-weight:900;font-size:16px}#rt .bar{margin:5px 0 0 auto}#rt .bar i{background:linear-gradient(90deg,#29d3e8,#ffc247)}
+.rg::before{content:"";display:inline-block;width:.78em;height:.78em;border:.22em solid var(--ring);border-radius:50%;vertical-align:-.1em;margin-right:.32em}
+#btns{position:absolute;left:50%;top:var(--t);transform:translateX(-50%);display:flex;gap:8px}#btns button{pointer-events:auto;width:46px;height:46px;border-radius:50%;background:#04161e70;font-weight:900;font-size:15px}
+#run{position:absolute;left:50%;top:calc(var(--t) + 60px);transform:translateX(-50%);width:min(250px,42vw);height:6px;border-radius:9px;background:linear-gradient(90deg,#ff4a2a 0 5%,#fff9 5% 34%,#29d3e8 34% 60%,#0006 60%)}#dot{position:absolute;top:-5px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--ring);border:3px solid #fff}
+#run span{position:absolute;top:10px;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000}#pops{position:absolute;left:var(--l);top:calc(var(--t) + 104px)}.pop{font-size:17px;text-shadow:0 2px 6px #000a;animation:pin 1.7s both}.pop i{font-style:normal;font-weight:900;color:var(--ring)}@keyframes pin{0%{opacity:0;transform:translateX(-24px)}10%,75%{opacity:1;transform:none}100%{opacity:0}}
+#big{position:fixed;left:0;right:0;top:24%;text-align:center;font-size:clamp(34px,9vmin,72px);line-height:1.05;text-shadow:0 4px 22px #000a;opacity:0;pointer-events:none;padding:0 16px}#big small{display:block;font:700 clamp(14px,3.6vmin,19px)/1.4 "Noto Sans KR",sans-serif;margin-top:6px}#big.on{opacity:1;animation:bg .3s cubic-bezier(.2,1.6,.4,1)}@keyframes bg{0%{transform:scale(1.7);opacity:0}}
+#stick{position:fixed;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;border:2px solid #fff7;background:#fff1;opacity:0;pointer-events:none}#stick.on{opacity:1}#knob{position:absolute;inset:32px;border-radius:50%;background:#fffc}
+#act{position:absolute;right:calc(var(--r) + 14px);bottom:calc(var(--b) + 18px);width:104px;height:104px;border-radius:50%;border:3px solid #fffb;background:#ffc24755;display:none;place-items:center;text-align:center;font-weight:900;line-height:1.2;text-shadow:0 1px 4px #0009}#act.on{background:#ffc247cc;transform:scale(.93)}
+#tipL{position:absolute;left:calc(var(--l) + 14px);bottom:calc(var(--b) + 34px);font-weight:700;opacity:.75;display:none;text-shadow:0 1px 4px #0009}@media (hover:none){#act{display:grid}#tipL{display:block}}
+</style>
+<div id="danger"></div><div id="tint"></div>
+<div id="pad"></div>
+<div id="hud" class="lay"><div class="row"><div><div id="score" class="disp">0</div><div id="sub"><span id="mul" class="disp">x1</span><span class="bar"><i id="cbar"></i></span></div></div>
+<div id="rt"><div id="stat" class="disp"></div><p class="rg"><span id="rg">0</span></p><p><span id="spd">0</span> km/h</p><div class="bar"><i id="fl"></i></div><p id="buff"></p></div></div>
+<div id="btns"><button id="pz" type="button" aria-label="일시정지">❚❚</button><button id="camb" type="button">시점</button></div>
+<div id="run"><div id="dot"></div><span style="left:0">물거품</span><span style="left:20%">튜브</span><span style="left:43%">점프</span></div><div id="pops"></div><div id="tipL">↕ 오르내리기<br>↔ 빠르게 · 느리게</div><div id="act">펌핑<br>잡기</div></div>
+<div id="stick"><div id="knob"></div></div><div id="big" class="disp"></div><div id="white"></div>
+<style>
+#menu{background:linear-gradient(#04161e88,transparent 24%,transparent 42%,#04161ed9 82%);display:flex;flex-direction:column;justify-content:space-between;padding:var(--t) var(--r) var(--b) var(--l)}
+#wal{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;font-weight:900;text-shadow:0 1px 5px #000a}#wal .sp{flex:1}#lv{min-width:130px}#lv .bar{width:100%;margin-top:3px;height:5px}#wal button{min-height:44px;padding:0 15px;border-radius:99px;background:#04161e80}
+#cov{max-width:1180px;width:100%;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 28px;align-items:end}
+#m-n{font-weight:700;font-size:16px;margin:0 0 4px;color:var(--ring)}#m-h{margin:0;font:900 clamp(30px,7.2vmin,58px)/1.14 "Noto Sans KR",sans-serif;letter-spacing:-.045em;text-shadow:0 3px 22px #0009}#m-i{margin:8px 0 0;font-size:15px;opacity:.92}
+.mis li{display:flex;gap:7px;font-weight:700;font-size:15px;line-height:1.6}.mis b{color:var(--ring)}.mis li:not(.ok) b{color:#fff9}.mis i{font-style:normal;color:var(--ring);margin-left:4px}#m-m{margin-top:10px;display:flex;flex-wrap:wrap;gap:0 18px}
+#side{display:grid;gap:9px;width:290px}#modes{display:grid;grid-template-columns:repeat(3,1fr);background:#04161ea6;border-radius:14px;padding:4px}#modes button{min-height:44px;border-radius:11px;font-weight:700;font-size:14px}[aria-pressed=true]{background:#fff!important;color:#08303d!important}
+.go{min-height:62px;border-radius:18px;background:var(--ring);color:#3a1f00;font-size:27px;box-shadow:0 6px 0 #b86f0c}.go:active{transform:translateY(4px);box-shadow:0 2px 0 #b86f0c}.go.lock{background:#dfe9ec;color:#0a3544;box-shadow:0 6px 0 #8da4ac}#m-k{margin:3px 0 0;text-align:center;font-size:14px}
+#nav{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:6px}#nav>button{width:48px;height:44px;font-size:24px;font-weight:900}#dots{display:flex}#dots button{width:26px;height:40px;position:relative}#dots button::after{content:"";position:absolute;inset:16px 9px;border-radius:9px;background:#fff7}#dots .on::after{background:#fff;inset:16px 3px}
+@media(max-width:700px) and (orientation:portrait){#cov{grid-template-columns:minmax(0,1fr)}#side{width:100%}#menu{background:linear-gradient(#04161e88,transparent 22%,transparent 36%,#04161eee 74%)}}
+@media(max-height:430px){#m-m,#m-k,#dots{display:none}#m-i{margin-top:4px;font-size:14px}#m-h{font-size:clamp(24px,8.4vh,34px)}.go{min-height:52px;font-size:24px}#side{gap:8px;width:min(290px,42vw)}#nav{position:absolute;left:var(--l);right:var(--r);top:34%;justify-content:space-between;pointer-events:none;margin:0}#nav>button{pointer-events:auto;background:#04161e70;border-radius:50%;width:46px;height:46px}#modes button{font-size:13px}}
+.sheet{position:fixed;inset:0;background:#04161ee8;display:none;overflow-y:auto;touch-action:pan-y;padding:var(--t) var(--r) var(--b) var(--l);pointer-events:auto}.sheet.on{display:block}.sheet>div{max-width:860px;margin:0 auto}.sheet h2{font-size:32px;margin:6px 0 4px;display:flex;justify-content:space-between;align-items:center;gap:12px}.sheet h2 button,.pill{min-height:46px;padding:0 20px;border-radius:99px;background:#fff2;font:700 16px "Noto Sans KR",sans-serif}.sheet h3{margin:18px 0 8px;font-size:18px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}.it{display:grid;gap:3px;text-align:left;padding:12px;border-radius:16px;background:#12384a;align-content:start}.it.eq{background:#fff;color:#08303d}.sw{height:30px;border-radius:99px;margin-bottom:6px}.it b{font-size:16px}.it small{font-size:13px;opacity:.8;min-height:1.4em}.it i{font-style:normal;font-weight:900;color:var(--ring)}.it.eq i{color:#b8590c}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #fff2;flex-wrap:wrap}.opt div{display:flex;gap:6px}.opt button{min-height:44px;padding:0 16px;border-radius:12px;background:#fff2;font-weight:700}
+#toast{position:fixed;left:50%;top:calc(var(--t) + 58px);opacity:0;transform:translate(-50%,-30px);background:#fff;color:#08303d;font-weight:900;border-radius:99px;padding:12px 22px;transition:transform .3s,opacity .3s;white-space:nowrap;max-width:94vw;pointer-events:none}#toast.on{opacity:1;transform:translate(-50%,0)}
+@media(orientation:portrait) and (max-width:600px){#wal{gap:8px 11px}#lv{min-width:98px}#wal button{padding:0 12px}#run{top:calc(var(--t) + 108px);width:62vw}#pops{top:calc(var(--t) + 142px)}}
+</style>
+<div id="menu" class="lay">
+ <div id="wal"><div id="lv"><span id="w-l">Lv.1</span><div class="bar"><i id="w-p"></i></div></div><span class="rg" id="w-r">0</span><span>★ <span id="w-s">0/18</span></span><span class="sp"></span><button type="button" data-open="shop">상점</button><button type="button" data-open="sett">설정</button></div>
+ <div id="cov"><div><p id="m-n"></p><h1 id="m-h">빅웨이브 서핑</h1><p id="m-i"></p><ul id="m-m" class="mis"></ul></div>
+ <div id="side"><div id="modes"><button type="button" data-k="arcade">아케이드</button><button type="button" data-k="time">타임어택</button><button type="button" data-k="rush">링 러시</button></div><button id="go" class="go disp" type="button">파도 타기</button><p id="m-k"></p></div>
+ <div id="nav"><button id="prev" type="button" aria-label="이전 바다">‹</button><div id="dots"></div><button id="next" type="button" aria-label="다음 바다">›</button></div></div>
+</div>
+<style>
+#over{background:linear-gradient(90deg,#04161ee6,#04161e8c);display:grid;place-items:center;padding:var(--t) var(--r) var(--b) var(--l);overflow-y:auto;touch-action:pan-y}#ovb{width:min(820px,100%);display:grid;grid-template-columns:1fr 1fr;gap:8px 34px;align-items:center}#ov-t{margin:0;font-size:22px;color:var(--ring)}#ov-s{font-size:clamp(52px,13vmin,92px);line-height:1}#ov-b{margin:4px 0 0}#ov-d{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}#ov-d b{display:block;font-size:20px;line-height:1.2}#ov-d div{font-size:14px;opacity:.95}
+#ov-r{margin:12px 0}#ov-r b{font:32px/1 "Black Han Sans",sans-serif;color:var(--ring)}#ov-r small{display:block;font-size:13px;opacity:.85}#ov-r em{display:block;font-style:normal;font-weight:900;color:#7fe9f4;margin-top:4px}#ovb .bt{display:flex;gap:10px}#ovb .go{flex:1;font-size:24px;min-height:56px}@media(max-width:640px){#ovb{grid-template-columns:1fr}}
+#pause{background:#04161ecc}#pause>div{display:grid;gap:12px;justify-content:center;align-content:center;height:100%;text-align:center}#load{position:fixed;inset:0;background:linear-gradient(#0e6e86,#04161e);display:grid;place-content:center;text-align:center;transition:opacity .5s;z-index:9}#load.off{opacity:0;pointer-events:none}#load h1{font-size:clamp(44px,12vmin,84px);line-height:1;margin:0}#load .bar{width:240px;margin:20px auto 0;height:10px}
+</style>
+<div id="over" class="lay"><div id="ovb"><div><p id="ov-t" class="disp"></p><div id="ov-s" class="disp">0</div><p id="ov-b"></p><div id="ov-d"></div></div><div><ul id="ov-m" class="mis"></ul><div id="ov-r"></div><div class="bt"><button id="again" class="go disp" type="button">한 번 더</button><button id="home" class="pill" type="button">바다 고르기</button></div></div></div></div>
+<div id="shop" class="sheet"><div><h2 class="disp"><span class="rg" id="sh-r">0</span><button type="button" data-close="shop">닫기</button></h2><h3>보드</h3><div class="g" id="sh-b"></div><h3>옷</h3><div class="g" id="sh-o"></div><h3>도움</h3><div class="g" id="sh-s"></div></div></div>
+<div id="sett" class="sheet"><div><h2 class="disp">설정<button type="button" data-close="sett">닫기</button></h2>
+<div class="opt">소리<div><button type="button" data-set="snd:true">켜기</button><button type="button" data-set="snd:false">끄기</button></div></div><div class="opt">배경음악<div><button type="button" data-set="mus:true">켜기</button><button type="button" data-set="mus:false">끄기</button></div></div><div class="opt">시점<div><button type="button" data-set="cam:chase">뒤따라가기</button><button type="button" data-set="cam:fpv">1인칭</button></div></div><div class="opt">화질<div><button type="button" data-set="q:low">가볍게</button><button type="button" data-set="q:auto">자동</button><button type="button" data-set="q:high">높게</button></div></div>
+<h3>조작법</h3><p>휴대폰: 왼쪽을 누른 채 위아래로 밀면 파도를 오르내리고, 좌우로 밀면 느려지거나 빨라져요. 오른쪽을 누르면 펌핑(가속), 공중에서는 보드 잡기예요.<br>키보드: 방향키 또는 WASD, Space, C(시점), P(멈춤)</p><p>느려지면 무너지는 파도가 가까워져 <b>튜브</b> 안으로 들어가요. 튜브 안에 오래 있다가 빠져나오면 큰 점수를 받아요. 파도 꼭대기로 빠르게 올라가면 <b>점프</b>하고, 공중에서 밀면 회전해요.</p></div></div>
+<div id="pause" class="sheet"><div><h2 class="disp" style="justify-content:center">잠깐 쉬는 중</h2><button id="res" class="go disp" type="button" style="width:250px">계속 타기</button><button id="quit" class="pill" type="button">그만하기</button></div></div>
+<div id="toast"></div><div id="fade"></div>
+<div id="load"><h1 class="disp">빅웨이브 서핑</h1><p id="lt">파도를 만들고 있어요</p><div class="bar"><i id="lb"></i></div></div>
+<script type="module" src="game.js"></script>
+</body></html>
