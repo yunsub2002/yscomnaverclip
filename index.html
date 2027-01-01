@@ -279,6 +279,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 
 <!-- ============ 인스타 캐러셀 탭 ============ -->
 <section id="tab-ig" hidden>
+  <div class="card" id="cnCard">
+    <h2>📰 오늘의 카드뉴스 영상 <span class="hint">매일 아침 7시 자동 · 트렌드 1~3위 · 사진 8장</span></h2>
+    <div id="cnBox"><p class="hint">불러오는 중…</p></div>
+    <p class="hint">① 영상과 글을 확인 → ② '영상 저장' → ③ 유튜브에 올리면서 제목·설명·태그를 하나씩 복사해 붙여넣기. 기사를 자동으로 정리한 내용이라 <b>숫자와 이름은 원문 기사에서 한 번 확인</b>하고 올려 주세요. 사진은 자유 이용(CC0) 자료사진이라 저작권 걱정이 없어요.</p>
+  </div>
   <div class="card">
     <h2>🔥 오늘의 트렌드 클립 <span class="hint">매일 아침 7시 자동 · Google Trends 한국 급상승 검색어 AI 리포트</span></h2>
     <div id="trClipBox"><p class="hint">불러오는 중…</p></div>
@@ -1431,6 +1436,37 @@ async function loadFeeds(){const box=$('#igFeedBox');if(!box)return;
       catch(err){if(err&&err.name!=='AbortError')toast('불러오지 못했어요: '+(err.message||''));e.target.disabled=false}};
     box.append(d)});
 }
+/* ---------- 📰 카드뉴스 영상 (GitHub Actions 가 매일 만드는 사진 8장 + 영상 + 제목·설명·태그) ---------- */
+async function loadCardNews(){const box=$('#cnBox');if(!box)return;let days=[];
+  try{const r=await fetch('feeds/trend/index.json?'+Date.now());if(!r.ok)throw 0;days=(await r.json()).filter(d=>d.cards&&d.cards.length)}
+  catch(e){box.innerHTML='<p class="hint">카드뉴스는 GitHub Pages 주소로 열었을 때 보여요.</p>';return}
+  if(!days.length){box.innerHTML='<p class="hint">아직 만든 카드뉴스가 없어요. 첫 카드뉴스는 다음 자동 제작(매일 아침 7시쯤)이 끝나면 나와요.</p>';return}
+  box.innerHTML='';days.forEach((dy,di)=>{const h=document.createElement('p');h.className='hint';h.textContent=`${dy.date}${dy.date===today()?' · 오늘':''} (${dy.made} 제작)`;box.append(h);
+    dy.cards.forEach((c,ci)=>{const d=document.createElement('div'),open=di===0;d.className='trend'+(di===0&&ci===0?' on':'');
+      d.innerHTML=`<div class="t"><i>#${c.rank}</i>${esc(c.keyword)} <em>${esc(c.traffic)} · ${Math.round(c.sec)}초</em></div>
+        ${c.warn?'<div class="hint" style="color:#ffb27b;margin-top:4px">⚠️ 논란이 있는 주제예요. 사람 이름과 사실관계를 원문에서 꼭 확인하고 올려 주세요.</div>':''}
+        <div data-body style="display:${open?'block':'none'}">
+        <video src="${esc(c.src)}" poster="${esc(c.img_src[0])}" controls playsinline preload="none" style="width:100%;max-width:360px;border-radius:10px;margin-top:8px;display:block"></video>
+        <div style="display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:4px">${c.img_src.map((u,k)=>`<a href="${esc(u)}" target="_blank" rel="noopener" style="flex:0 0 84px"><img src="${esc(u)}" alt="${k+1}장" loading="lazy" style="width:84px;height:105px;object-fit:cover;border-radius:8px;display:block"></a>`).join('')}</div>
+        <div class="row wrap" style="margin-top:8px"><button class="btn pri sm grow" data-a="save">📲 영상 저장</button><button class="btn sm" data-a="imgs">🖼 사진 ${c.img_src.length}장 저장</button></div>
+        <div class="row wrap" style="margin-top:6px"><button class="btn sm grow" data-a="title">📋 제목</button><button class="btn sm grow" data-a="desc">📋 설명</button><button class="btn sm grow" data-a="tags">📋 태그</button></div>
+        <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">제목·설명·태그 미리 보기</summary><div class="hint" style="white-space:pre-wrap;word-break:break-all;margin-top:6px"><b>${esc(c.title)}</b>\n\n${esc(c.desc)}\n\n태그: ${esc(c.tags)}</div></details></div>`;
+      d.onclick=async e=>{const b=e.target.closest('[data-a]');if(!b){if(!e.target.closest('video,a,details'))d.querySelector('[data-body]').style.display='block';return}
+        const act=b.dataset.a,old=b.textContent,name=`cardnews_${dy.date}_${c.rank}`;
+        try{
+          if(act==='title')return copy(c.title,'제목을 복사했어요');
+          if(act==='desc')return copy(c.desc,'설명을 복사했어요');
+          if(act==='tags')return copy(c.tags,'태그를 복사했어요');
+          b.disabled=true;b.textContent='⏳ 받는 중…';
+          if(act==='save'){const bl=await (await fetch(c.src)).blob(),f=new File([bl],name+'.mp4',{type:'video/mp4'});
+            if(navigator.canShare&&navigator.canShare({files:[f]})){await copy(c.title,'제목도 복사해 뒀어요');await navigator.share({files:[f]})}else{dl(bl,f.name);copy(c.title,'제목도 복사해 뒀어요')}}
+          if(act==='imgs'){const fs=[];for(let k=0;k<c.img_src.length;k++){const bl=await (await fetch(c.img_src[k])).blob();fs.push(new File([bl],`${name}_${k+1}.jpg`,{type:'image/jpeg'}))}
+            if(navigator.canShare&&navigator.canShare({files:fs}))await navigator.share({files:fs});
+            else{await loadJSZip();const z=new JSZip();fs.forEach(x=>z.file(x.name,x));z.file('유튜브_글.txt',`[제목]\n${c.title}\n\n[설명]\n${c.desc}\n\n[태그]\n${c.tags}`);dl(await z.generateAsync({type:'blob'}),name+'.zip')}}
+        }catch(err){if(err&&err.name!=='AbortError')toast('불러오지 못했어요: '+(err.message||''))}
+        b.disabled=false;b.textContent=old};
+      box.append(d)})});
+}
 /* ---------- 🔥 트렌드 클립 (GitHub Actions 가 매일 만드는 세로 영상) ---------- */
 async function loadTrendClips(){const box=$('#trClipBox');if(!box)return;let days=[];
   try{const r=await fetch('feeds/trend/index.json?'+Date.now());if(!r.ok)throw 0;days=await r.json()}
@@ -1827,7 +1863,7 @@ $('#igDone').onclick=()=>{const t=(IG.trend&&IG.trend.title)||'untitled';const h
 window.IGX={IG,topicSearch,ovSearch,ovMap,koToEn,stripTags,OK_LIC,autoDraft};
 /* ---------- 시작 ---------- */
 let shown=false;
-window.igOnShow=async function(){showStreak();showTime();if(shown)return;shown=true;loadFeeds();loadTrendClips();
+window.igOnShow=async function(){showStreak();showTime();if(shown)return;shown=true;loadFeeds();loadCardNews();loadTrendClips();
   try{await Promise.race([Promise.all([document.fonts.load('400 60px Anton'),document.fonts.load('900 60px Inter'),document.fonts.load('400 30px Inter'),document.fonts.load('800 60px "Playfair Display"'),document.fonts.load('400 60px "Black Han Sans"'),document.fonts.load('900 60px "Noto Serif KR"'),document.fonts.load('900 60px Pretendard')]),new Promise(r=>setTimeout(r,3000))])}catch(e){}
   if(IG.trend){$('#igPicked').textContent='선택: '+IG.trend.title;$('#igCopyPrompt').disabled=false;$('#igAuto').disabled=false;loadTopicImages(true)}
   if(IG.slides.length){['#igStudio','#igEdit','#igCapCard','#igOut'].forEach(s=>$(s).hidden=false);$('#igCaption').value=IG.caption||'';$('#igAlt').value=IG.alt||'';renderTags();renderAll(true);loadEditor();restoreImages()}

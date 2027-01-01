@@ -18,6 +18,8 @@ for tag in tags:
     if not cj.exists(): continue
     j = json.loads(cj.read_text(encoding='utf-8'))
     for c in j['clips']: c['src'] = f'feeds/trend/{tag[6:]}/{c["file"]}'; c['poster_src'] = f'feeds/trend/{tag[6:]}/{c["poster"]}'
+    for c in j.get('cards', []):   # 📰 카드뉴스 영상 + 사진 8장
+        c['src'] = f'feeds/trend/{tag[6:]}/{c["file"]}'; c['img_src'] = [f'feeds/trend/{tag[6:]}/{x}' for x in c['images']]
     days.append(j)
 (SITE / 'feeds' / 'trend').mkdir(parents=True, exist_ok=True)
 (SITE / 'feeds' / 'trend' / 'index.json').write_text(json.dumps(days, ensure_ascii=False), encoding='utf-8')

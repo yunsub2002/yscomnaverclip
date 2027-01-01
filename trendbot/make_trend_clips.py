@@ -19,7 +19,7 @@ VOICE = os.environ.get('TREND_VOICE', 'ko-KR-SunHiNeural')
 RSS = 'https://trends.google.com/trending/rss?geo=KR'
 NS = {'ht': 'https://trends.google.com/trending/rss'}
 SKIP = re.compile(r'사망|숨져|숨진|숨졌|별세|부고|참사|사고|살해|살인|성폭|성범죄|자살|극단적|추락|화재|폭행|실종|학대|마약|흉기|테러|전쟁|공습|'
-                  r'대통령|국회|선거|탄핵|여당|야당|국민의힘|민주당|정당|의원|검찰|구속|기소|재판')
+                  r'(?i:\bkill|\bdead\b|\bdeath|\bdies\b|\bcrash|\bshoot|\bmurder)|대통령|국회|선거|탄핵|여당|야당|국민의힘|민주당|정당|의원|검찰|구속|기소|재판')
 
 
 def font(size, bold=True):
@@ -46,9 +46,9 @@ def fetch_trends():
         tr = (it.findtext('ht:approx_traffic', namespaces=NS) or '0').strip()
         news = [dict(title=clean(n.findtext('ht:news_item_title', namespaces=NS)), source=(n.findtext('ht:news_item_source', namespaces=NS) or '').strip(),
                      url=(n.findtext('ht:news_item_url', namespaces=NS) or '').strip()) for n in it.findall('ht:news_item', NS)]
-        news = [n for n in news if len(n['title']) >= 12 and n['source']]
+        news = [n for n in news if len(n['title']) >= 12 and n['source'] and re.search(r'[가-힣]{3}', n['title'])]   # 한국어 기사만
         tv = int(re.sub(r'\D', '', tr) or 0)
-        blob = kw + ' ' + ' '.join(n['title'] for n in news)
+        blob = kw + ' ' + ' '.join(n.findtext('ht:news_item_title', namespaces=NS) or '' for n in it.findall('ht:news_item', NS))
         if not news or SKIP.search(blob): continue
         items.append(dict(kw=kw, traffic=ktraffic(tr), tv=tv, news=news[:3]))
     items.sort(key=lambda x: -x['tv'])
@@ -394,5 +394,10 @@ if __name__ == '__main__':
         clips.append(dict(rank=i, keyword=it['kw'], traffic=it['traffic'], file=mp4.name, poster=poster.name, sec=round(dur, 1),
                           title=f'오늘의 검색 급상승 {i}위 · {it["kw"]}', caption=caption(i, it), news=it['news']))
         print(f'{i}. {it["kw"]} ({it["traffic"]}) → {mp4.name} {dur:.1f}s', flush=True)
-    (od / 'clips.json').write_text(json.dumps(dict(date=DAY, made=NOW.strftime('%Y-%m-%d %H:%M'), clips=clips), ensure_ascii=False, indent=1), encoding='utf-8')
+    cards = []
+    try:   # 📰 카드뉴스 (사진 8장 + 영상) — 실패해도 클립은 그대로 올라가게
+        sys.path.insert(0, str(Path(__file__).resolve().parent)); import make_card_news
+        cards = make_card_news.make_cards(sys.modules[__name__], pick, od, DAY)
+    except Exception as e: print('카드뉴스 건너뜀:', e, flush=True)
+    (od / 'clips.json').write_text(json.dumps(dict(date=DAY, made=NOW.strftime('%Y-%m-%d %H:%M'), clips=clips, cards=cards), ensure_ascii=False, indent=1), encoding='utf-8')
     print('완료', od, len(clips), '편')
