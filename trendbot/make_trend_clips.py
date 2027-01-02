@@ -397,7 +397,7 @@ if __name__ == '__main__':
     cards = []
     try:   # 📰 카드뉴스 (사진 8장 + 영상) — 실패해도 클립은 그대로 올라가게
         sys.path.insert(0, str(Path(__file__).resolve().parent)); import make_card_news
-        cards = make_card_news.make_cards(sys.modules[__name__], pick, od, DAY)
+        cards = make_card_news.make_cards(sys.modules[__name__], trends, od, DAY)
     except Exception as e: print('카드뉴스 건너뜀:', e, flush=True)
     (od / 'clips.json').write_text(json.dumps(dict(date=DAY, made=NOW.strftime('%Y-%m-%d %H:%M'), clips=clips, cards=cards), ensure_ascii=False, indent=1), encoding='utf-8')
     print('완료', od, len(clips), '편')
